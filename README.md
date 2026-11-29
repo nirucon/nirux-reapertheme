@@ -7,7 +7,7 @@ your NIRUX theme (Niru Noir, Nord, Satie, Carl Larsson and the rest, with
 your appearance.toml overrides), so REAPER, the desktop and the plugins
 look like one family.
 
-**Status: 0.1.0** · Part of the [NIRUX](https://github.com/nirucon/nirux) suite · [MIT License](LICENSE)
+**Status: 0.2.0** · Part of the [NIRUX](https://github.com/nirucon/nirux) suite · [MIT License](LICENSE)
 
 ![NIRUX theme in Niru Noir](docs/screenshots/noir-arrange.png)
 
@@ -22,6 +22,17 @@ are the plugins' lamps. It also writes every colour REAPER 7 has (arrange
 view, grid, items and waveforms, MIDI editor, envelopes, markers and
 regions, selection, cursors, meters, routing) and the fonts, and packs it
 all as a `.ReaperThemeZip`.
+
+Two versions, both installed:
+
+- **NIRUX**: the track and mixer meters are the plugins' amber LED meters.
+- **NIRUX Vintage**: the same theme with the track and mixer meters as
+  backlit VU faces, cream and amber like the VU of NIRUVERB, ink for the
+  level and a red band over 0 dB.
+
+With them comes **NIRUVU**, a needle VU meter as a JSFX effect that you
+can show in any mixer strip or track panel (see below), and the colours
+of REAPER's menus, menu bar and dialogs on Linux.
 
 Two layouts:
 
@@ -47,6 +58,12 @@ The screenshots here show the NIRUX layout.
 | --- | --- |
 | ![Carl Larsson](docs/screenshots/carl-larsson-arrange.png) | ![MIDI editor](docs/screenshots/noir-midi.png) |
 
+![NIRUX Vintage, Niru Noir: VU meters in the mixer and the track panel, NIRUVU in the mixer strips](docs/screenshots/noir-vintage.png)
+
+| NIRUVU | Menus, Niru Noir |
+| --- | --- |
+| ![NIRUVU](docs/screenshots/niruvu.png) | ![Menu](docs/screenshots/noir-menu.png) |
+
 ![NIRUSTRIP over the NIRUX theme, Niru Noir](docs/screenshots/noir-nirustrip.png)
 
 ![Niru Satie](docs/screenshots/satie-arrange.png)
@@ -67,45 +84,98 @@ cd nirux-reapertheme
 ./install.sh
 ```
 
-It installs `nirux-reapertheme` in `~/.local/bin` and puts
-`NIRUX.ReaperThemeZip` (your current NIRUX theme) into every REAPER it finds
-(`~/.config/REAPER` and the portable `~/.local/opt/reaper`, each that has a
-`reaper.ini`), together with the script `Scripts/NIRUX/NIRUX - Load NIRUX
-theme.lua`. Then choose it in REAPER with **Options > Themes > NIRUX**, run
-the script from the action list, or close REAPER and run
-`nirux-reapertheme apply`. `./install.sh --apply` does that last step for
-you. `./uninstall.sh` removes the program, the NIRUX themes and the script;
-other themes are never touched.
+It installs `nirux-reapertheme` in `~/.local/bin` and puts these into
+every REAPER it finds (`~/.config/REAPER` and the portable
+`~/.local/opt/reaper`, each that has a `reaper.ini`):
+
+- `ColorThemes/NIRUX.ReaperThemeZip` and `ColorThemes/NIRUX
+  Vintage.ReaperThemeZip` (your current NIRUX theme);
+- `Effects/NIRUX/niruvu.jsfx`, the NIRUVU meter;
+- `Scripts/NIRUX/`: `NIRUX - Load NIRUX theme.lua`, `NIRUX - Load NIRUX
+  Vintage theme.lua` and the three NIRUVU scripts;
+- `libSwell-user.colortheme`, the colours of menus and dialogs (see below).
+
+Then choose a theme in REAPER with **Options > Themes > NIRUX** (or NIRUX
+Vintage), run a loader script from the action list, or close REAPER and run
+`nirux-reapertheme apply` (`--variant vintage` for the Vintage one).
+`./install.sh --apply` does that last step for you. `./uninstall.sh`
+removes all of it again; other themes are never touched.
 
 ## Use
 
 ```
-nirux-reapertheme install [--theme T] [--layout L] [--apply]
-nirux-reapertheme build   [--theme T] [--layout L] [--out DIR] [--from PATH]
-nirux-reapertheme apply   [--theme T]
+nirux-reapertheme install [--theme T] [--variant V] [--layout L] [--apply]
+nirux-reapertheme build   [--theme T] [--variant V] [--layout L] [--out DIR] [--from PATH]
+nirux-reapertheme apply   [--theme T] [--variant V]
 nirux-reapertheme status  [--json]
 ```
 
 - `--theme`: `current` (the default: your NIRUX theme, resolved like the
   plugins do), `noir`, `nord`, `satie`, `carl-larsson`, or another NIRUX
   theme. `build --theme all` builds the four.
+- `--variant`: `standard`, `vintage` or `all`. `build` and `install` make
+  both by default; `apply` takes `standard` unless you say `vintage`.
 - `--layout`: `auto` (the default: Reapertips when it is installed, else
   NIRUX), `reapertips` or `nirux`.
-- `install` writes `NIRUX.ReaperThemeZip` for `--theme current` and
-  `NIRUX (Noir).ReaperThemeZip` and so on for a named theme. Only that file
-  is written.
+- `install` writes `NIRUX.ReaperThemeZip` and `NIRUX Vintage.ReaperThemeZip`
+  for `--theme current` and `NIRUX (Noir).ReaperThemeZip`, `NIRUX Vintage
+  (Noir).ReaperThemeZip` and so on for a named theme, plus NIRUVU, the
+  scripts and the menu colours. Other themes are never written.
 - `apply` makes the theme REAPER's theme at the next start (`lastthemefn5`
   in `reaper.ini`). It refuses while REAPER runs, because REAPER writes the
   file when it quits; the old file is kept as
   `reaper.ini.nirux-reapertheme.bak`. While REAPER runs, load the theme with
   Options > Themes or the NIRUX script.
 - `status` shows the NIRUX theme in use, the REAPER folders, whether
-  Reapertips is there, the NIRUX themes installed and the one REAPER uses.
+  Reapertips is there, the NIRUX themes installed (with their variant), the
+  one REAPER uses, NIRUVU and the state of the menu colours.
 
 The theme follows the NIRUX theme when `nirux-reapertheme install` runs
 again; NIRUX runs it on a theme change and when it updates its extras.
 Load the new theme in REAPER with the NIRUX script (a keyboard shortcut on
 it makes that one key press).
+
+## NIRUVU, the needle VU meter
+
+NIRUVU is a JSFX effect: a VU meter with a needle, drawn like the VU of the
+NIRUX AUDIO plugins (a cream face lit from behind, a black needle, a red
+band from 0 VU, the plugins' retro letters). It has true VU ballistics (the
+needle reaches 99 % of a step in 300 ms, with about 1.5 % overshoot), a
+reference level for 0 VU (-18 dBFS by default: a sine whose peak is at
+-18 dBFS reads 0 VU), stereo needles (two faces when there is room, else
+one face with a black L and a red R needle) or one needle for L+R, and a
+peak lamp. Audio passes through unchanged.
+
+Put it on a track like any effect (FX browser: **JS: NIRUVU vintage
+needle VU (NIRUX)**), or use the scripts in the action list:
+
+- **NIRUX - Toggle NIRUVU on selected tracks** puts it last in the FX
+  chain of each selected track and shows it in the mixer strip, or removes
+  it from a track that has it;
+- **NIRUX - Add NIRUVU to all tracks** and **NIRUX - Remove NIRUVU from
+  all tracks**.
+
+The scripts turn on REAPER's embedded UI in the mixer for the meter. To
+show it in the track panel too (or to hide it), right-click NIRUVU in the
+FX list: **Show embedded UI in TCP** or **in MCP**. Both theme layouts make
+room for it: in the mixer, a mixer taller than the strip shows the FX
+inserts and the sends above the strip, and the meter sits in the FX list;
+in the track panel it sits at the right of a track that is tall enough.
+
+## Menus and dialogs
+
+On Linux, REAPER's menus, menu bar, dialogs, lists, edit fields and buttons
+are drawn by SWELL, which takes its colours from `libSwell.colortheme` next
+to REAPER and then from `libSwell-user.colortheme` in REAPER's resource
+folder. `install` writes that second file in the NIRUX colours (the same
+for both versions of the theme; tooltips are the plugins' LCD), and NIRUX
+rewrites it on a theme change. REAPER reads it when it starts.
+
+If you already have a `libSwell-user.colortheme` of your own, it is kept as
+`libSwell-user.colortheme.nirux-reapertheme.bak` the first time, and
+`uninstall.sh` puts it back. The NIRUX file starts with the line
+`; made by nirux-reapertheme`: delete that line and the file is yours,
+`install` leaves it alone.
 
 ## How it is made
 
@@ -124,6 +194,9 @@ it makes that one key press).
 - `assets/rtconfig.txt` is the NIRUX layout (WALTER), `assets/images.txt`
   the size and markers of each of its pictures.
 - `src/local.rs` reads an installed Reapertips theme for the local layout.
+- `assets/niruvu.jsfx` and `src/niruvu.rs` are NIRUVU (the retro letters
+  come from the kit); `assets/niruvu_*.lua` its scripts.
+- `src/swell.rs` writes the menu and dialog colours.
 
 ## Licence
 
