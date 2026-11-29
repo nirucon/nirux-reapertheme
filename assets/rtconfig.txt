@@ -54,6 +54,9 @@ macro nxScale s f
   set nx_f4 + [f] [3]
   set nx_f5 + [f] [4]
   set nx_t22 * s 22
+  set nx_t40 * s 40
+  set nx_t340 * s 340
+  set nx_t360 * s 360
   set nx_t34 * s 34
   set nx_t48 * s 48
   set nx_t50 * s 50
@@ -162,9 +165,16 @@ macro nxTcp s f
   set tcp.pan.label.margin [0 0 0 0 1]
   set tcp.width.label [0]
 
+  ; Embedded FX (the NIRUVU meter) at the right of row 2 and below; on
+  ; an armed track below row 2.
+  set nx_ex - nx_right 96
+  set tcp.fxembed ?recarm h<nx_t96{0} [0] * nx_k [nx_ex{0} 52 94 44 1 0 1 1] h<nx_t58{0} [0] * nx_k [nx_ex{0} 28 94 68 1 0 1 1]
+  set tcp.fxembedheader.color [{LABEL}]
+
   ; FX parameters fill what is left below.
   set nx_py ?nx_r3 66 52
-  set tcp.fxparm h<nx_t96{0} [0] * nx_k + [0 nx_py{0} 236 40 0 0 1 1] [nx_x0{0}]
+  set nx_pw - - nx_ex 2 nx_x0
+  set tcp.fxparm h<nx_t96{0} [0] * nx_k + [0 nx_py{0} nx_pw{0} 40 0 0 1 1] [nx_x0{0}]
   set tcp.fxparm.font nx_f1
   set tcp.fxparm.margin * [s s s s 1 s 1 s] [2 0 2 0 0 14 0.5 6]
   set tcp.sendlist [0]
@@ -245,38 +255,57 @@ macro nxMcp s f
   clear mcp.*
   set mcp.size * nx_k [86 340 86 240]
   set mcp.margin [0]
+  ; A mixer taller than the strip gets the FX inserts (with embedded FX
+  ; such as the NIRUVU meter) and the sends on top; the rest of the
+  ; strip moves down by nx_L.
+  set nx_xh - h nx_t340
+  set nx_xh nx_xh{0}<0 0 nx_xh
+  set nx_L * nx_xh 0.8
+  set nx_L nx_L{0}>nx_t360{0} nx_t360 nx_L
+  set nx_L nx_L{0}<nx_t40{0} 0 nx_L
+  set nx_nL - [0] nx_L
+  set nx_d + [0] [0 nx_L{0}]
+  set nx_fh nx_L{0}>=nx_t96{0} * nx_L 0.62 nx_L
+  set nx_fh - nx_fh * s 2
+  set nx_sy + nx_fh * s 3
+  set nx_sh - - nx_L nx_sy * s 2
+  set mcp.fxlist nx_L{0}==0 [0] + * nx_k [3 2 80 0] [0 0 0 nx_fh{0}]
+  set mcp.fxlist.font + * s [0 18 80 80] nx_f1
+  set mcp.fxlist.margin * [s s s s 1] [4 0 4 0 0]
+  set mcp.sendlist nx_L{0}<nx_t96{0} [0] + * nx_k [3 0 80 0] [0 nx_sy{0} 0 nx_sh{0}]
+  set mcp.sendlist.font + * s [0 18 80 80] nx_f1
+  set mcp.sendlist.margin * [s s s s 1] [4 0 2 0 0]
   ; Top: FX, pan knob (and width for dual pan), input and arm.
-  set mcp.fx * nx_k [3 3 62 20]
-  set mcp.fxbyp * nx_k [66 3 17 20]
-  set mcp.pan trackpanmode>=4 * nx_k [16 26 22 24] * nx_k [32 26 22 24]
+  set mcp.fx + * nx_k [3 3 62 20] nx_d
+  set mcp.fxbyp + * nx_k [66 3 17 20] nx_d
+  set mcp.pan trackpanmode>=4 + * nx_k [16 26 22 24] nx_d + * nx_k [32 26 22 24] nx_d
   set mcp.pan.fadermode [1]
   set mcp.pan.color [{ACCENT}]
-  set mcp.width trackpanmode>=4 * nx_k [48 26 22 24] [0]
+  set mcp.width trackpanmode>=4 + * nx_k [48 26 22 24] nx_d [0]
   set mcp.width.fadermode [1]
   set mcp.width.color [{COOL}]
   set mcp.pan.label [0]
   set mcp.width.label [0]
-  set mcp.recinput * nx_k [3 54 43 16]
-  set mcp.recinput.font nx_f1
-  set mcp.recinput.color [{TEXT}]
-  set mcp.recinput.margin * nx_k [4 0 15 0 0]
-  set mcp.recarm * nx_k [61 52 22 20]
-  set mcp.recmon ?recarm * nx_k [62 74 21 20] [0]
-  set mcp.recmode [0]
+  ; The record mode (IN) sits where the input name would be cut short;
+  ; the input shows in the track panel of an armed track.
+  set mcp.recmode + * nx_k [3 53 43 18] nx_d
+  set mcp.recinput [0]
+  set mcp.recarm + * nx_k [61 52 22 20] nx_d
+  set mcp.recmon ?recarm + * nx_k [62 74 21 20] nx_d [0]
   set mcp.fxin [0]
   ; Middle: the value, meter and fader, and the button column.
-  set mcp.volume.label * nx_k [3 76 56 13]
+  set mcp.volume.label + * nx_k [3 76 56 13] nx_d
   set mcp.volume.label.font nx_f1
   set mcp.volume.label.color [{VALUE}]
   set mcp.volume.label.margin [0 0 0 0 0.5]
-  set mcp.meter * nx_k [7 92 22 204 0 0 0 1]
+  set mcp.meter + * nx_k [7 92 22 204 0 0 0 1] [0 nx_L{0} 0 nx_nL{0}]
   set mcp.meter.vu.div [1]
   set mcp.meter.readout.color [{LABEL} 255 {ACCENT} 255]
   set mcp.meter.scale.color.lit.bottom [0 0 0 160 0 0 0 0]
   set mcp.meter.scale.color.lit.top [0 0 0 160 0 0 0 0]
   set mcp.meter.scale.color.unlit.bottom ?recarm [{REC} 255 0 0 0 0] [{LABEL} 140 0 0 0 0]
   set mcp.meter.scale.color.unlit.top ?recarm [{REC} 255 0 0 0 0] [{LABEL} 140 0 0 0 0]
-  set mcp.volume * nx_k [33 90 26 208 0 0 0 1]
+  set mcp.volume + * nx_k [33 90 26 208 0 0 0 1] [0 nx_L{0} 0 nx_nL{0}]
   set mcp.volume.fadermode [0]
   set mcp.volume.color [{ACCENT}]
   set nx_by ?recarm 96 74
@@ -284,11 +313,11 @@ macro nxMcp s f
   set nx_by3 + nx_by 46
   set nx_by4 + nx_by 66
   set nx_by5 + nx_by 88
-  set mcp.mute * nx_k [62 nx_by{0} 21 20]
-  set mcp.solo * nx_k [62 nx_by2{0} 21 20]
-  set mcp.phase * nx_k [64 nx_by3{0} 16 18]
-  set mcp.io * nx_k [62 nx_by4{0} 21 20]
-  set mcp.env * nx_k [62 nx_by5{0} 21 20]
+  set mcp.mute + * nx_k [62 nx_by{0} 21 20] nx_d
+  set mcp.solo + * nx_k [62 nx_by2{0} 21 20] nx_d
+  set mcp.phase + * nx_k [64 nx_by3{0} 16 18] nx_d
+  set mcp.io + * nx_k [62 nx_by4{0} 21 20] nx_d
+  set mcp.env + * nx_k [62 nx_by5{0} 21 20] nx_d
   ; Bottom: name and number.
   set mcp.label * nx_k [3 300 80 18 0 1 0 1]
   set mcp.label.margin * nx_k [2 0 2 0 0.5]
