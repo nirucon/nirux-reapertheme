@@ -6,6 +6,8 @@ pub mod fonts;
 pub mod generate;
 pub mod install;
 pub mod local;
+pub mod niruvu;
 pub mod palette;
+pub mod swell;
 pub mod template;
 pub mod zip;

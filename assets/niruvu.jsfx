@@ -1,0 +1,260 @@
+desc:NIRUVU vintage needle VU (NIRUX)
+//tags: analysis meter VU NIRUX
+//author: NIRUX
+//
+// NIRUVU {VERSION}: a needle VU meter in the style of the NIRUX AUDIO
+// plugins, made by nirux-reapertheme (MIT licence). Written by
+// nirux-reapertheme install; your changes here are replaced on the next
+// install, copy the file under another name to keep them.
+//
+// True VU ballistics: the full-wave rectified signal drives a second
+// order needle (2.1 Hz, damping 0.8) that reaches 99 % of a step in
+// 300 ms with about 1.5 % overshoot. A sine whose peak is at the reference
+// level reads 0 VU (default -18 dBFS). The peak lamp lights for 0.6 s when
+// a sample goes over the lamp level. Audio passes through unchanged.
+//
+// Show it in the mixer or the track panel: right-click the FX in the FX
+// list, "Show embedded UI in MCP/TCP", or use the NIRUX scripts in the
+// action list ("NIRUX - Toggle NIRUVU on selected tracks").
+
+slider1:ref_db=-18<-24,-8,0.5>0 VU reference (dBFS sine peak)
+slider2:needles=0<0,1,1{Stereo: L and R,One needle: L+R}>Needles
+slider3:lamp_db=-1<-12,0,0.5>Peak lamp (dBFS)
+
+in_pin:left input
+in_pin:right input
+out_pin:left output
+out_pin:right output
+
+options:no_meter
+
+@init
+ext_noinit = 1;
+gfx_ext_retina = 1;
+W = 13.1;
+Z = 0.8;
+yl = yr = vl = vr = 0;
+pk_l = pk_r = 0;
+count = 0;
+last_count = -1;
+idle = 0;
+FONT = 0;
+{FONT}
+
+// ---------------------------------------------------------------- colours
+function col(r g b a) ( gfx_r = r / 255; gfx_g = g / 255; gfx_b = b / 255; gfx_a = a; );
+
+// The retro 8x8 letters of the NIRUX AUDIO kit, dot size px.
+function retro(x y px s) local(i n c row bits k) (
+  n = strlen(s);
+  i = 0;
+  while (i < n) (
+    c = str_getchar(s, i);
+    c >= 97 && c <= 122 ? c -= 32;
+    row = 0;
+    while (row < 8) (
+      bits = FONT[c * 8 + row];
+      k = 0;
+      while (k < 8) (
+        bits & (128 >> k) ? gfx_rect(x + (i * 8 + k) * px, y + row * px, max(px, 1), max(px, 1));
+        k += 1;
+      );
+      row += 1;
+    );
+    i += 1;
+  );
+);
+
+function retro_w(s px) ( strlen(s) * 8 * px; );
+
+// The scale position 0..1 of a VU reading (1.0 = 0 VU), like NIRUVERB's VU.
+function vupos(v) local(d) (
+  d = 20 * log10(max(v, 0.00001));
+  min(max(0.8 + d / 36, -0.06), 1.1);
+);
+
+function ang(p) ( (-48 + 96 * p) * $pi / 180; );
+
+// A needle from the pivot to the tip, drawn only inside the face.
+function hand(px py len a fy fb) local(sx sy tx ty t) (
+  tx = px + len * sin(a); ty = py - len * cos(a);
+  sx = px; sy = py;
+  py > fb ? (
+    t = (py - fb) / max(py - ty, 1);
+    sx = px + (tx - px) * t; sy = fb;
+  );
+  gfx_line(sx, sy, tx, ty, 1);
+);
+
+// One meter in x, y, w, h: the face, the scale, one or two needles
+// (v1 in ink, v2 in red when two), the peak lamp and the glass.
+// lab is written under the scale: "VU", "L" or "R".
+function meter(x y w h lab v1 v2 two pk) local(fx fy fw fh fb px py r a p d t big top side tw th lw sc b len ly lx lp) (
+  sc = max(gfx_ext_retina, 1);
+  // Bezel.
+  col(20, 20, 22, 1);
+  gfx_rect(x, y, w, h);
+  b = max(1, floor((h >= 60 * sc ? 3 : 2) * sc));
+  fx = x + b; fy = y + b; fw = w - 2 * b; fh = h - 2 * b; fb = fy + fh;
+  // Warm backlit face: cream at the top to amber below.
+  col({VU_TOP}, 1);
+  gfx_gradrect(fx, fy, fw, fh, gfx_r, gfx_g, gfx_b, 1, 0, 0, 0, 0,
+    ({VU_BOT_R} / 255 - gfx_r) / fh, ({VU_BOT_G} / 255 - gfx_g) / fh, ({VU_BOT_B} / 255 - gfx_b) / fh, 0);
+  // The glow of the lamp behind the face.
+  col(255, 244, 214, 0.22);
+  gfx_circle(fx + fw * 0.5, fy + fh * 0.62, min(fw * 0.42, fh * 0.55), 1, 1);
+  big = fh >= 56 * sc;
+  top = (big ? 17 : fh >= 30 * sc ? 6 : 4) * sc;
+  side = (big ? 16 : 5) * sc;
+  // A wide arc with the pivot below the face, like a real VU meter.
+  r = (fw * 0.5 - side) / 0.743;
+  r = min(r, (fh * (big ? 0.58 : 0.66) - top) / 0.331);
+  r = max(r, 8);
+  px = fx + fw * 0.5;
+  py = fy + top + r;
+  // Scale arc: ink to 0 VU, a red band from 0 to +3.
+  col({INK}, 1);
+  gfx_arc(px, py, r, ang(vupos(0.1)), ang(vupos(1)), 1);
+  col({RED}, 1);
+  t = 0;
+  while (t < (big ? 3 : 2) * sc) (
+    gfx_arc(px, py, r + t, ang(vupos(1)), ang(vupos(1.4125)), 1);
+    t += 0.5;
+  );
+  // Ticks and numbers.
+  gfx_setfont(1, "Noto Sans", floor(max(fh * 0.085, 7 * sc)));
+  d = -20;
+  while (d <= 3) (
+    lw = (d == -20 || d == -10 || d == -7 || d == -5 || d == -3 || d == 0 || d == 3);
+    (lw || (d >= -2 && big) || (d > 0)) ? (
+      a = ang(0.8 + d / 36);
+      d > 0 ? col({RED}, 1) : col({INK}, 1);
+      t = (lw ? (big ? 6 : 3) : (big ? 4 : 2)) * sc;
+      gfx_line(px + r * sin(a), py - r * cos(a), px + (r + t) * sin(a), py - (r + t) * cos(a), 1);
+      (big && lw) ? (
+        #n = d > 0 ? "+3" : d == 0 ? "0" : sprintf(#, "%d", -d);
+        gfx_measurestr(#n, tw, th);
+        gfx_x = px + (r + 8 * sc + th * 0.5) * sin(a) - tw * 0.5;
+        gfx_y = py - (r + 8 * sc + th * 0.5) * cos(a) - th * 0.5;
+        gfx_drawstr(#n);
+      );
+    );
+    d += 1;
+  );
+  // VU (or L, R) under the scale, and the maker's name.
+  t = big ? max(1, floor(fh / 60)) : 1;
+  ly = py - r * 0.62;
+  ly = min(ly, fb - 9 * t - 2);
+  (fh >= 26 * sc) ? (
+    col({INK}, 0.85);
+    retro(px - retro_w(lab, t) * 0.5, ly, t, lab);
+  );
+  big ? (
+    col({INK}, 0.55);
+    retro(fx + 8 * sc, fb - 12 * sc, max(1, floor(sc)), "NIRUVU");
+  );
+  // Peak lamp.
+  lx = big ? fx + fw - 12 * sc : fx + fw - 4 * sc;
+  lp = big ? fb - 9 * sc : fy + 4 * sc;
+  pk > 0 ? (
+    col({RED}, 0.3); gfx_circle(lx, lp, (big ? 6 : 3.5) * sc, 1, 1);
+    col(255, 70, 50, 1); gfx_circle(lx, lp, (big ? 3 : 2) * sc, 1, 1);
+  ) : big ? (
+    col(120, 50, 40, 0.5); gfx_circle(lx, lp, 3 * sc, 1, 1);
+  );
+  // Needles with a soft shadow.
+  len = r + (big ? 4 : 2) * sc;
+  two ? (
+    col({RED}, 0.95);
+    hand(px, py, len, ang(vupos(v2)), fy, fb);
+    sc >= 1.5 ? hand(px + 1, py, len, ang(vupos(v2)), fy, fb);
+  );
+  col(0, 0, 0, 0.2);
+  hand(px + 1.5 * sc, py + sc, len, ang(vupos(v1)), fy, fb);
+  col(25, 22, 20, 1);
+  hand(px, py, len, ang(vupos(v1)), fy, fb);
+  sc >= 1.5 ? hand(px + 1, py, len, ang(vupos(v1)), fy, fb);
+  // Glass reflection.
+  col(255, 255, 255, 0.10);
+  gfx_rect(fx, fy, fw, floor(fh * 0.22));
+  col(0, 0, 0, 0.18);
+  gfx_rect(fx, fy, fw, 1);
+);
+
+@slider
+norm = ($pi * 0.5) / (10 ^ (ref_db / 20));
+lamp = 10 ^ (lamp_db / 20);
+hold = floor(srate * 0.6);
+
+@block
+dt = 1 / srate;
+kw = W * W * dt;
+kz = 2 * Z * W * dt;
+
+@sample
+needles == 1 ? (
+  xl = abs(spl0 + spl1) * 0.5 * norm;
+  xr = xl;
+) : (
+  xl = abs(spl0) * norm;
+  xr = abs(spl1) * norm;
+);
+vl += kw * (xl - yl) - kz * vl;
+yl += vl * dt;
+vr += kw * (xr - yr) - kz * vr;
+yr += vr * dt;
+abs(spl0) >= lamp ? pk_l = hold : pk_l > 0 ? pk_l -= 1;
+abs(spl1) >= lamp ? pk_r = hold : pk_r > 0 ? pk_r -= 1;
+count += 1;
+
+@gfx 300 200
+// ---------------------------------------------------------------- frame
+// While nothing plays REAPER may not run @sample: the needles fall back.
+count == last_count ? (
+  idle += 1;
+  idle > 3 ? ( yl *= 0.8; yr *= 0.8; vl = vr = 0; pk_l = pk_r = 0; );
+) : idle = 0;
+last_count = count;
+
+sc = max(gfx_ext_retina, 1);
+embedded = gfx_ext_flags & 1;
+x = 0; y = 0; w = gfx_w; h = gfx_h;
+embedded ? (
+  col({PANEL}, 1);
+  gfx_rect(0, 0, w, h);
+) : (
+  // A plugin faceplate with the NIRUVU logo above the meters.
+  col({PANEL}, 1);
+  gfx_rect(0, 0, w, h);
+  h > 120 * sc ? (
+    col({TEXT}, 1);
+    retro(12 * sc, 8 * sc, 1.6 * sc, "NIRUVU");
+    col({ACCENT}, 1);   gfx_rect(13 * sc, 23 * sc, 6 * sc, 2 * sc);
+    col({ACCENT}, 0.7); gfx_rect(21 * sc, 23 * sc, 6 * sc, 2 * sc);
+    col({ACCENT}, 0.45); gfx_rect(29 * sc, 23 * sc, 6 * sc, 2 * sc);
+    col({LABEL}, 1);
+    gfx_setfont(1, "Noto Sans", floor(8 * sc));
+    #t = sprintf(#, "0 VU = %.1f dBFS", ref_db);
+    gfx_measurestr(#t, tw, th);
+    gfx_x = w - tw - 12 * sc; gfx_y = 10 * sc;
+    gfx_drawstr(#t);
+    y = 32 * sc; h -= 32 * sc;
+  );
+  x = 8 * sc; w -= 16 * sc; h -= 8 * sc;
+);
+pl = pk_l > 0; pr = pk_r > 0;
+needles == 1 ? (
+  meter(x, y, w, h, "VU", yl, yl, 0, pl || pr);
+) : w >= h * 2.6 ? (
+  gap = embedded ? 1 : 6 * sc;
+  hw = floor((w - gap) * 0.5);
+  meter(x, y, hw, h, "L", yl, yl, 0, pl);
+  meter(x + hw + gap, y, w - hw - gap, h, "R", yr, yr, 0, pr);
+) : h >= w * 1.25 ? (
+  gap = embedded ? 1 : 6 * sc;
+  hh = floor((h - gap) * 0.5);
+  meter(x, y, w, hh, "L", yl, yl, 0, pl);
+  meter(x, y + hh + gap, w, h - hh - gap, "R", yr, yr, 0, pr);
+) : (
+  meter(x, y, w, h, "VU", yl, yr, 1, pl || pr);
+);
