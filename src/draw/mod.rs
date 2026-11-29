@@ -159,7 +159,32 @@ pub fn render(
     if let Some(f) = &t.frame {
         f.apply(&mut pm);
     }
+    if let Some(src) = src {
+        keep_markers(src, &mut pm);
+    }
     pm
+}
+
+/// REAPER reads opaque pure pink and yellow pixels as layout markers: on
+/// the edges for stretching, and inside atlases such as `scrollbar` to find
+/// the thumb and track parts. Every marker of the replaced picture stays
+/// exactly where it was, so the picture is cut up the same way.
+fn keep_markers(src: &Pixmap, out: &mut Pixmap) {
+    if src.width() != out.width() || src.height() != out.height() {
+        return;
+    }
+    let sp = src.pixels();
+    let op = out.pixels_mut();
+    for (o, s) in op.iter_mut().zip(sp.iter()) {
+        if is_marker(s) {
+            *o = *s;
+        }
+    }
+}
+
+fn is_marker(c: &tiny_skia::PremultipliedColorU8) -> bool {
+    let rgb = (c.red(), c.green(), c.blue());
+    c.alpha() == 255 && (rgb == (255, 0, 255) || rgb == (255, 255, 0))
 }
 
 /// What goes on a button face.
@@ -1411,6 +1436,32 @@ mod tests {
                     "{}",
                     t.path
                 );
+            }
+        }
+    }
+
+    #[test]
+    fn local_pictures_keep_inner_markers() {
+        // A scrollbar atlas with a pink divider row inside: REAPER finds the
+        // thumb parts by it, so a repainted picture must keep it.
+        let p = Pal::resolve(&Choice::Named("niru-noir".into()));
+        let mut fonts = Fonts::new();
+        let table = parse_table("scrollbar 20 12\ntrack_fx_norm_ol 12 8\n").unwrap();
+        for t in &table {
+            let mut src = Pixmap::new(t.w, t.h).unwrap();
+            src.fill(tiny_skia::Color::from_rgba8(51, 51, 51, 255));
+            let pink = tiny_skia::ColorU8::from_rgba(255, 0, 255, 255).premultiply();
+            let yellow = tiny_skia::ColorU8::from_rgba(255, 255, 0, 255).premultiply();
+            let w = t.w as usize;
+            for x in 0..w {
+                src.pixels_mut()[5 * w + x] = pink;
+            }
+            src.pixels_mut()[w + 3] = yellow;
+            let pm = render(t, &p, &mut fonts, Some(&src), &|_| Some((4, 4)));
+            for (i, (a, b)) in src.pixels().iter().zip(pm.pixels()).enumerate() {
+                if is_marker(a) {
+                    assert_eq!(a, b, "{} pixel {}", t.path, i);
+                }
             }
         }
     }
