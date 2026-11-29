@@ -80,6 +80,8 @@ pub struct Pal {
     pub mute: Rgb,
     /// A second, cool hint colour for envelopes and the play cursor.
     pub cool: Rgb,
+    /// The Vintage variant: track and mixer meters as backlit VU faces.
+    pub vintage: bool,
 }
 
 fn lift(c: Rgb, light: bool, t: f32) -> Rgb {
@@ -119,16 +121,18 @@ impl Pal {
         } else {
             k.chassis.mix(Rgb::BLACK, 0.25)
         };
+        // Items stand clearly off the lanes: a raised panel in a dark
+        // theme, a darker card on a light one, with bright (or dark) peaks.
         let item = if light {
-            k.chassis.mix(Rgb::WHITE, 0.25)
+            arrange.mix(k.chassis_lo, 0.55).mix(Rgb::BLACK, 0.06)
         } else {
-            k.chassis.mix(Rgb::WHITE, 0.05)
+            k.chassis.mix(Rgb::WHITE, 0.13)
         };
-        let item_sel = item.mix(k.accent, if light { 0.22 } else { 0.18 });
+        let item_sel = item.mix(k.accent, if light { 0.26 } else { 0.22 });
         let peaks = if light {
-            k.text.mix(item, 0.25)
+            k.text.mix(Rgb::BLACK, 0.2)
         } else {
-            k.label.mix(k.text, 0.25)
+            k.text.mix(Rgb::WHITE, 0.25)
         };
         let peaks_sel = if light {
             k.accent.mix(Rgb::BLACK, 0.3)
@@ -175,7 +179,14 @@ impl Pal {
             solo: k.accent.mix(Rgb(250, 210, 90), 0.35),
             mute: k.warn,
             cool,
+            vintage: false,
         }
+    }
+
+    /// The same palette for the Vintage variant.
+    pub fn vintage(mut self) -> Pal {
+        self.vintage = true;
+        self
     }
 
     /// The palette for a choice.
@@ -238,7 +249,10 @@ mod tests {
             let contrast = (p.window_text.luma() - p.window.luma()).abs();
             assert!(contrast > 0.4, "{slug}: text on window {contrast}");
             let peaks = (p.peaks.luma() - p.item.luma()).abs();
-            assert!(peaks > 0.2, "{slug}: peaks on items {peaks}");
+            assert!(peaks > 0.45, "{slug}: peaks on items {peaks}");
+            // Items must stand off the empty lanes.
+            let item = (p.item.luma() - p.lane_a.luma()).abs();
+            assert!(item > 0.09, "{slug}: items on lanes {item}");
         }
     }
 }

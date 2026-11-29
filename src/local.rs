@@ -212,7 +212,7 @@ pub fn recolor_rtconfig(text: &str, p: &Pal) -> String {
     for line in text.split_inclusive('\n') {
         let t = line.trim_start().to_ascii_lowercase();
         if t.starts_with("macro ") {
-            macro_colors = t.contains("label") || t.contains("col");
+            macro_colors = t.contains("label") || t.contains("col") || t.contains("text");
         } else if t.starts_with("endmacro") {
             macro_colors = false;
         }
@@ -224,6 +224,10 @@ pub fn recolor_rtconfig(text: &str, p: &Pal) -> String {
             && !by_track_colour;
         if colour_line && !t.starts_with(';') {
             out.push_str(&recolor_line(line, p));
+        } else if by_track_colour && !p.light && !t.starts_with(';') {
+            // The NIRUX panels lie dark over a track colour: text that
+            // the layout darkens on a bright track colour is lightened.
+            out.push_str(&lighten_offsets(line));
         } else {
             out.push_str(line);
         }
@@ -231,8 +235,9 @@ pub fn recolor_rtconfig(text: &str, p: &Pal) -> String {
     out
 }
 
-fn recolor_line(line: &str, p: &Pal) -> String {
-    // Split off a comment.
+/// `[-150 -150 -150]` offsets that darken text by a track colour become
+/// `[150 150 150]`, which lighten it.
+fn lighten_offsets(line: &str) -> String {
     let (code, comment) = match line.find(';') {
         Some(i) => (&line[..i], &line[i..]),
         None => (line, ""),
@@ -247,14 +252,72 @@ fn recolor_line(line: &str, p: &Pal) -> String {
             break;
         };
         let inner = &rest[i + 1..i + j];
+        let nums: Option<Vec<i32>> = inner.split_whitespace().map(|v| v.parse().ok()).collect();
         out.push('[');
-        out.push_str(&recolor_list(inner, p));
+        match nums {
+            Some(n) if n.len() == 3 && n.iter().all(|&v| (-255..0).contains(&v)) => {
+                let v: Vec<String> = n.iter().map(|v| (-v).to_string()).collect();
+                out.push_str(&v.join(" "));
+            }
+            _ => out.push_str(inner),
+        }
         out.push(']');
         rest = &rest[i + j + 1..];
     }
     out.push_str(rest);
     out.push_str(comment);
     out
+}
+
+fn recolor_line(line: &str, p: &Pal) -> String {
+    // Split off a comment.
+    let (code, comment) = match line.find(';') {
+        Some(i) => (&line[..i], &line[i..]),
+        None => (line, ""),
+    };
+    let mut out = String::new();
+    let mut rest = code;
+    while let Some(i) = rest.find('[') {
+        let before = &rest[..i];
+        out.push_str(before);
+        let Some(j) = rest[i..].find(']') else {
+            out.push_str(&rest[i..]);
+            rest = "";
+            break;
+        };
+        let inner = &rest[i + 1..i + j];
+        out.push('[');
+        // The colour a layout gives a selected track is the bright text.
+        if before.trim_end().ends_with("?track_selected") && is_rgb_list(inner) {
+            let c = selected_text(p);
+            out.push_str(&format!("{} {} {}", c.0, c.1, c.2));
+            if inner.split_whitespace().count() == 4 {
+                out.push(' ');
+                out.push_str(inner.split_whitespace().last().unwrap_or("255"));
+            }
+        } else {
+            out.push_str(&recolor_list(inner, p));
+        }
+        out.push(']');
+        rest = &rest[i + j + 1..];
+    }
+    out.push_str(rest);
+    out.push_str(comment);
+    out
+}
+
+fn is_rgb_list(inner: &str) -> bool {
+    let n: Vec<&str> = inner.split_whitespace().collect();
+    (n.len() == 3 || n.len() == 4) && n.iter().all(|v| v.parse::<u8>().is_ok())
+}
+
+/// Text on a selected track: the brightest text of the theme.
+fn selected_text(p: &Pal) -> niruaudio::gui::theme::Rgb {
+    if p.light {
+        p.k.text.mix(niruaudio::gui::theme::Rgb::BLACK, 0.2)
+    } else {
+        p.k.text.mix(niruaudio::gui::theme::Rgb::WHITE, 0.35)
+    }
 }
 
 /// "r g b [a] [r g b [a]]" with plain non-negative numbers: greys and
@@ -327,5 +390,23 @@ mod tests {
         assert!(lines[5].contains("[240 240 240]") || lines[6].contains("[240 240 240]"));
         let lum = recolor_rtconfig("set x.color [240 240 240] luma{0}<1 [1 2 3]\n", &p);
         assert_eq!(lum, "set x.color [240 240 240] luma{0}<1 [1 2 3]\n");
+    }
+
+    #[test]
+    fn selected_track_text_is_bright_in_a_dark_theme() {
+        let p = Pal::resolve(&Choice::Named("niru-noir".into()));
+        let src = "macro text_over_custom element\n    set element ?trackcolor_valid \\\n        + custom_col luma{0}<swapLuma{0} [240 240 240] [-150 -150 -150] \\\n        ?track_selected [66 67 67] [54 57 57]\nendmacro\nset main_val_color ?track_selected [160 160 160] [115 115 115]\n";
+        let out = recolor_rtconfig(src, &p);
+        let l: Vec<&str> = out.lines().collect();
+        assert!(l[2].contains("[150 150 150]"), "{}", l[2]);
+        assert!(!l[3].contains("[66 67 67]"), "{}", l[3]);
+        let sel = selected_text(&p);
+        assert!(
+            l[3].contains(&format!("[{} {} {}]", sel.0, sel.1, sel.2)),
+            "{}",
+            l[3]
+        );
+        assert!(sel.luma() > 0.75);
+        assert!(l[5].contains(&format!("?track_selected [{} {} {}]", sel.0, sel.1, sel.2)));
     }
 }
