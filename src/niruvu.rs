@@ -66,7 +66,7 @@ pub fn jsfx(p: &Pal) -> String {
         k.chassis.mix(Rgb::BLACK, 0.2)
     };
     let text = if p.light { Rgb(236, 232, 224) } else { k.text };
-    let label = if p.light { Rgb(170, 164, 154) } else { k.label };
+    let label = if p.light { Rgb(206, 200, 190) } else { k.label };
     JSFX.replace("{VERSION}", env!("CARGO_PKG_VERSION"))
         .replace("{FONT}\n", &font())
         .replace("{VU_TOP}", &rgb(k.vu_top))
