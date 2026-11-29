@@ -1,11 +1,11 @@
--- NIRUX - Load NIRUX theme
--- Loads the NIRUX theme made by nirux-reapertheme without restarting
--- REAPER: ColorThemes/NIRUX.ReaperThemeZip (the one that follows the NIRUX
--- theme), else the newest NIRUX theme in ColorThemes.
+-- NIRUX - Load {NAME} theme
+-- Loads the {NAME} theme made by nirux-reapertheme without restarting
+-- REAPER: ColorThemes/{NAME}.ReaperThemeZip (the one that follows the
+-- NIRUX theme), else the last {NAME} theme in ColorThemes.
 -- Installed by nirux-reapertheme. MIT licence.
 
 local dir = reaper.GetResourcePath() .. "/ColorThemes/"
-local path = dir .. "NIRUX.ReaperThemeZip"
+local path = dir .. "{NAME}.ReaperThemeZip"
 
 local function exists(p)
   local f = io.open(p, "rb")
@@ -19,7 +19,7 @@ if not exists(path) then
   while true do
     local name = reaper.EnumerateFiles(dir, i)
     if not name then break end
-    if name:match("^NIRUX.*%.ReaperThemeZip$") then
+    if name:match("^{NAME} %(.*%)%.ReaperThemeZip$") then
       path = dir .. name
     end
     i = i + 1
@@ -30,6 +30,6 @@ if path then
   reaper.OpenColorThemeFile(path)
 else
   reaper.ShowMessageBox(
-    "No NIRUX theme in " .. dir .. "\n\nRun: nirux-reapertheme install",
+    "No {NAME} theme in " .. dir .. "\n\nRun: nirux-reapertheme install",
     "NIRUX theme", 0)
 end

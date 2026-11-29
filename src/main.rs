@@ -1,8 +1,10 @@
 //! nirux-reapertheme: build, install and select the NIRUX theme for REAPER.
-use nirux_reapertheme::generate::{self, Layout, Theme};
+use nirux_reapertheme::generate::{self, Layout, Theme, Variant};
 use nirux_reapertheme::install;
 use nirux_reapertheme::local;
+use nirux_reapertheme::niruvu;
 use nirux_reapertheme::palette::{Choice, Pal, THEMES};
+use nirux_reapertheme::swell;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
@@ -11,15 +13,18 @@ const VERSION: &str = env!("CARGO_PKG_VERSION");
 const HELP: &str = "nirux-reapertheme: the NIRUX theme for REAPER
 
 Usage:
-  nirux-reapertheme build   [--theme T] [--layout L] [--out DIR] [--from PATH]
-  nirux-reapertheme install [--theme T] [--layout L] [--resource DIR] [--apply] [--quiet]
-  nirux-reapertheme apply   [--theme T] [--resource DIR]
+  nirux-reapertheme build   [--theme T] [--variant V] [--layout L] [--out DIR] [--from PATH]
+  nirux-reapertheme install [--theme T] [--variant V] [--layout L] [--resource DIR] [--apply] [--quiet]
+  nirux-reapertheme apply   [--theme T] [--variant V] [--resource DIR]
   nirux-reapertheme status  [--json]
 
 Options:
   --theme T      current (the NIRUX theme of this computer, the default),
                  noir, nord, satie, carl-larsson (or another NIRUX theme);
                  build also takes all
+  --variant V    standard (the plugins' amber meters), vintage (the track
+                 and mixer meters as backlit VU faces) or all (the default
+                 for build and install; apply takes standard by default)
   --layout L     auto (the default): the layout of an installed Reapertips
                  theme when there is one, else the NIRUX layout;
                  reapertips; nirux
@@ -30,15 +35,19 @@ Options:
   --apply        also make it REAPER's theme (only while REAPER is closed)
   --quiet        print only errors
 
-The theme goes into ColorThemes as NIRUX.ReaperThemeZip (--theme current)
-or NIRUX (Noir).ReaperThemeZip and so on. Other themes are never changed.
-A theme built from a Reapertips layout is for your own use: it stays on this
-computer.";
+install puts NIRUX.ReaperThemeZip and NIRUX Vintage.ReaperThemeZip
+(--theme current; NIRUX (Noir).ReaperThemeZip and so on for a named theme)
+into ColorThemes, the NIRUVU needle VU meter into Effects/NIRUX, the NIRUX
+scripts into Scripts/NIRUX and the colours of menus and dialogs into
+libSwell-user.colortheme (a file of your own is backed up first). Other
+themes are never changed. A theme built from a Reapertips layout is for
+your own use: it stays on this computer.";
 
 struct Args {
     cmd: String,
     theme: String,
     layout: Layout,
+    variant: Option<String>,
     out: PathBuf,
     from: Option<PathBuf>,
     resource: Option<PathBuf>,
@@ -53,6 +62,7 @@ fn parse() -> Result<Args, String> {
         cmd: String::new(),
         theme: "current".into(),
         layout: Layout::Auto,
+        variant: None,
         out: PathBuf::from("dist"),
         from: None,
         resource: None,
@@ -65,6 +75,11 @@ fn parse() -> Result<Args, String> {
         match arg.as_str() {
             "--theme" => a.theme = val("--theme")?,
             "--layout" => a.layout = Layout::parse(&val("--layout")?)?,
+            "--variant" => {
+                let v = val("--variant")?;
+                Variant::parse(&v)?;
+                a.variant = Some(v);
+            }
             "--out" => a.out = PathBuf::from(val("--out")?),
             "--from" => a.from = Some(PathBuf::from(val("--from")?)),
             "--resource" => a.resource = Some(PathBuf::from(val("--resource")?)),
@@ -126,24 +141,34 @@ fn choices(theme: &str, allow_all: bool) -> Result<Vec<Choice>, String> {
     Ok(vec![Choice::parse(theme)?])
 }
 
+/// The variants a command works on: --variant, else `default`.
+fn variants(a: &Args, default: &str) -> Vec<Variant> {
+    Variant::parse(a.variant.as_deref().unwrap_or(default)).unwrap_or_default()
+}
+
 fn cmd_build(a: &Args) -> Result<(), String> {
     let src = find_reapertips(a, None);
     std::fs::create_dir_all(&a.out).map_err(|e| format!("{}: {e}", a.out.display()))?;
     for choice in choices(&a.theme, true)? {
-        let p = Pal::resolve(&choice);
-        let t = build_one(&p, a.layout, src.as_deref())?;
-        let dst = a.out.join(t.file_name());
-        std::fs::write(&dst, t.zip()).map_err(|e| format!("{}: {e}", dst.display()))?;
-        if !a.quiet {
-            println!(
-                "{} ({} layout, {} pictures, {})",
-                dst.display(),
-                t.layout,
-                t.images,
-                p.label
-            );
-            if t.layout == "reapertips" {
-                println!("  built from your Reapertips layout: for your own use, do not share it");
+        let base = Pal::resolve(&choice);
+        for v in variants(a, "all") {
+            let p = v.apply(&base);
+            let t = build_one(&p, a.layout, src.as_deref())?;
+            let dst = a.out.join(t.file_name());
+            std::fs::write(&dst, t.zip()).map_err(|e| format!("{}: {e}", dst.display()))?;
+            if !a.quiet {
+                println!(
+                    "{} ({} layout, {} pictures, {})",
+                    dst.display(),
+                    t.layout,
+                    t.images,
+                    p.label
+                );
+                if t.layout == "reapertips" {
+                    println!(
+                        "  built from your Reapertips layout: for your own use, do not share it"
+                    );
+                }
             }
         }
     }
@@ -161,28 +186,70 @@ fn cmd_install(a: &Args) -> Result<(), String> {
     }
     let running = install::reaper_running();
     let choice = Choice::parse(&a.theme)?;
-    let p = Pal::resolve(&choice);
+    let base = Pal::resolve(&choice);
+    let vs = variants(a, "all");
     for r in &dirs {
         let src = find_reapertips(a, Some(r));
-        let t = build_one(&p, a.layout, src.as_deref())?;
-        let dst = install::install_theme(r, &t.file_name(), &t.zip())
-            .map_err(|e| format!("{}: {e}", r.display()))?;
-        let script = install::install_script(r).map_err(|e| format!("{}: {e}", r.display()))?;
+        let err = |e: std::io::Error| format!("{}: {e}", r.display());
+        let mut first: Option<(PathBuf, String)> = None;
+        for v in &vs {
+            let p = v.apply(&base);
+            let t = build_one(&p, a.layout, src.as_deref())?;
+            let dst = install::install_theme(r, &t.file_name(), &t.zip()).map_err(err)?;
+            if !a.quiet {
+                println!(
+                    "✓ {} ({} layout, {}, {} pictures)",
+                    dst.display(),
+                    t.layout,
+                    p.label,
+                    t.images
+                );
+            }
+            if first.is_none() {
+                first = Some((dst, t.name.clone()));
+            }
+        }
+        let scripts = install::install_scripts(r).map_err(err)?;
+        let vu = install::install_niruvu(r, &base).map_err(err)?;
+        let sw = swell::install(r, &base).map_err(err)?;
         if !a.quiet {
             println!(
-                "✓ {} ({} layout, {}, {} pictures)",
-                dst.display(),
-                t.layout,
-                p.label,
-                t.images
+                "  loader scripts: {}",
+                scripts
+                    .iter()
+                    .map(|p| p
+                        .file_name()
+                        .unwrap_or_default()
+                        .to_string_lossy()
+                        .into_owned())
+                    .collect::<Vec<_>>()
+                    .join(", ")
             );
-            println!("  loader script: {}", script.display());
+            println!(
+                "  NIRUVU meter: {} (and its scripts in Scripts/NIRUX)",
+                vu.display()
+            );
+            match &sw {
+                swell::Outcome::Written(p) => {
+                    println!("  menus and dialogs: {} (at REAPER's next start)", p.display())
+                }
+                swell::Outcome::BackedUp(p, b) => println!(
+                    "  menus and dialogs: {} (your own file was kept as {})",
+                    p.display(),
+                    b.display()
+                ),
+                swell::Outcome::LeftAlone(p) => println!(
+                    "  menus and dialogs: left your own {} as it is (a backup of an older one exists)",
+                    p.display()
+                ),
+            }
         }
+        let Some((dst, name)) = first else { continue };
         if a.apply {
             match install::apply(r, &dst, running) {
                 Ok(_) => {
                     if !a.quiet {
-                        println!("  REAPER starts with it (reaper.ini backed up)");
+                        println!("  REAPER starts with {name} (reaper.ini backed up)");
                     }
                 }
                 Err(e) => {
@@ -193,8 +260,7 @@ fn cmd_install(a: &Args) -> Result<(), String> {
             }
         } else if !a.quiet {
             println!(
-                "  select it in REAPER: Options > Themes > {}, or run nirux-reapertheme apply",
-                t.name
+                "  select it in REAPER: Options > Themes > {name}, or run nirux-reapertheme apply"
             );
         }
     }
@@ -202,7 +268,11 @@ fn cmd_install(a: &Args) -> Result<(), String> {
 }
 
 fn cmd_apply(a: &Args) -> Result<(), String> {
-    let p = Pal::resolve(&Choice::parse(&a.theme)?);
+    let v = variants(a, "standard");
+    if v.len() != 1 {
+        return Err("apply takes one variant: standard or vintage".into());
+    }
+    let p = v[0].apply(&Pal::resolve(&Choice::parse(&a.theme)?));
     let (name, _) = generate::names(&p);
     let running = install::reaper_running();
     let mut any = false;
@@ -240,13 +310,15 @@ fn json_str(s: &str) -> String {
     o
 }
 
-/// Facts about one installed NIRUX theme, read from its archive.
-fn theme_info(path: &Path) -> (String, String) {
+/// Facts about one installed NIRUX theme, read from its archive:
+/// layout, theme and variant.
+fn theme_info(path: &Path) -> (String, String, String) {
+    let unknown = || ("?".to_string(), "?".to_string(), "?".to_string());
     let Ok(data) = std::fs::read(path) else {
-        return ("?".into(), "?".into());
+        return unknown();
     };
     let Ok(files) = nirux_reapertheme::zip::read(&data) else {
-        return ("?".into(), "?".into());
+        return unknown();
     };
     let info = files
         .iter()
@@ -259,7 +331,26 @@ fn theme_info(path: &Path) -> (String, String) {
             .unwrap_or("?")
             .to_string()
     };
-    (get("layout"), get("theme"))
+    let variant = match get("variant").as_str() {
+        // 0.1.0 themes have no variant line.
+        "?" => "standard".to_string(),
+        v => v.to_string(),
+    };
+    (get("layout"), get("theme"), variant)
+}
+
+/// What `status` knows about one REAPER resource folder.
+struct Row {
+    path: PathBuf,
+    /// (file, layout, theme, variant)
+    themes: Vec<(String, String, String, String)>,
+    tips: Option<PathBuf>,
+    selected: String,
+    script: bool,
+    niruvu: bool,
+    /// "nirux", "own" or "none"
+    swell: &'static str,
+    swell_backup: bool,
 }
 
 fn cmd_status(a: &Args) -> Result<(), String> {
@@ -274,18 +365,29 @@ fn cmd_status(a: &Args) -> Result<(), String> {
             for e in rd.flatten() {
                 let n = e.file_name().to_string_lossy().into_owned();
                 if n.starts_with("NIRUX") && n.ends_with(".ReaperThemeZip") {
-                    let (layout, theme) = theme_info(&e.path());
-                    themes.push((n, layout, theme));
+                    let (layout, theme, variant) = theme_info(&e.path());
+                    themes.push((n, layout, theme, variant));
                 }
             }
         }
         themes.sort();
-        let tips = local::find(&ct);
-        let selected = install::current_theme(r).unwrap_or_default();
-        let script = r
-            .join("Scripts/NIRUX/NIRUX - Load NIRUX theme.lua")
-            .is_file();
-        rows.push((r.clone(), themes, tips, selected, script));
+        let sw = r.join(swell::FILE);
+        rows.push(Row {
+            path: r.clone(),
+            themes,
+            tips: local::find(&ct),
+            selected: install::current_theme(r).unwrap_or_default(),
+            script: install::loader_path(r, "NIRUX").is_file(),
+            niruvu: r.join(niruvu::JSFX_PATH).is_file(),
+            swell: if !sw.exists() {
+                "none"
+            } else if swell::is_ours(&sw) {
+                "nirux"
+            } else {
+                "own"
+            },
+            swell_backup: r.join(swell::BACKUP).exists(),
+        });
     }
     if a.json {
         let mut o = String::from("{");
@@ -296,32 +398,43 @@ fn cmd_status(a: &Args) -> Result<(), String> {
             json_str(&current.source)
         ));
         o.push_str(&format!("\"reaper_running\":{running},\"resources\":["));
-        for (i, (r, themes, tips, selected, script)) in rows.iter().enumerate() {
+        for (i, r) in rows.iter().enumerate() {
             if i > 0 {
                 o.push(',');
             }
-            o.push_str(&format!("{{\"path\":{},", json_str(&r.to_string_lossy())));
+            o.push_str(&format!(
+                "{{\"path\":{},",
+                json_str(&r.path.to_string_lossy())
+            ));
             o.push_str(&format!(
                 "\"reapertips\":{},",
-                tips.as_ref()
+                r.tips
+                    .as_ref()
                     .map(|t| json_str(&t.to_string_lossy()))
                     .unwrap_or_else(|| "null".into())
             ));
-            o.push_str(&format!("\"selected\":{},", json_str(selected)));
+            o.push_str(&format!("\"selected\":{},", json_str(&r.selected)));
             o.push_str(&format!(
                 "\"selected_is_nirux\":{},",
-                selected.contains("/NIRUX")
+                r.selected.contains("/NIRUX")
             ));
-            o.push_str(&format!("\"loader_script\":{script},\"themes\":["));
-            for (j, (n, layout, theme)) in themes.iter().enumerate() {
+            o.push_str(&format!(
+                "\"loader_script\":{},\"niruvu\":{},\"swell\":{},\"swell_backup\":{},\"themes\":[",
+                r.script,
+                r.niruvu,
+                json_str(r.swell),
+                r.swell_backup
+            ));
+            for (j, (n, layout, theme, variant)) in r.themes.iter().enumerate() {
                 if j > 0 {
                     o.push(',');
                 }
                 o.push_str(&format!(
-                    "{{\"file\":{},\"layout\":{},\"theme\":{}}}",
+                    "{{\"file\":{},\"layout\":{},\"theme\":{},\"variant\":{}}}",
                     json_str(n),
                     json_str(layout),
-                    json_str(theme)
+                    json_str(theme),
+                    json_str(variant)
                 ));
             }
             o.push_str("]}");
@@ -336,26 +449,57 @@ fn cmd_status(a: &Args) -> Result<(), String> {
     if rows.is_empty() {
         println!("No REAPER resource folder found (no reaper.ini).");
     }
-    for (r, themes, tips, selected, script) in rows {
-        println!("\n{}", r.display());
+    for r in rows {
+        println!("\n{}", r.path.display());
         println!(
             "  Reapertips layout: {}",
-            tips.map(|t| t.display().to_string())
+            r.tips
+                .map(|t| t.display().to_string())
                 .unwrap_or_else(|| "not installed (NIRUX layout is used)".into())
         );
-        if themes.is_empty() {
+        if r.themes.is_empty() {
             println!("  NIRUX themes: none (run nirux-reapertheme install)");
         }
-        for (n, layout, theme) in themes {
-            println!("  {n}: {theme}, {layout} layout");
+        for (n, layout, theme, variant) in &r.themes {
+            println!("  {n}: {theme}, {variant}, {layout} layout");
         }
         println!(
             "  selected: {}",
-            if selected.is_empty() { "-" } else { &selected }
+            if r.selected.is_empty() {
+                "-"
+            } else {
+                &r.selected
+            }
         );
         println!(
-            "  loader script: {}",
-            if script { "installed" } else { "not installed" }
+            "  loader scripts: {}",
+            if r.script {
+                "installed"
+            } else {
+                "not installed"
+            }
+        );
+        println!(
+            "  NIRUVU meter: {}",
+            if r.niruvu {
+                "installed (Effects/NIRUX/niruvu.jsfx)"
+            } else {
+                "not installed"
+            }
+        );
+        println!(
+            "  menus and dialogs ({}): {}{}",
+            swell::FILE,
+            match r.swell {
+                "nirux" => "NIRUX colours",
+                "own" => "your own file (not changed)",
+                _ => "not there",
+            },
+            if r.swell_backup {
+                ", your earlier file is backed up"
+            } else {
+                ""
+            }
         );
     }
     Ok(())

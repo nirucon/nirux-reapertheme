@@ -1,7 +1,7 @@
 //! Whole-theme tests: the fallback theme, the local layout from a
 //! synthetic Reapertips-like theme, palette resolution and installing.
 use nirux_reapertheme::colors;
-use nirux_reapertheme::generate::{self, build_local, build_nirux, fallback_templates};
+use nirux_reapertheme::generate::{self, build_local, build_nirux, fallback_templates, Variant};
 use nirux_reapertheme::install;
 use nirux_reapertheme::local;
 use nirux_reapertheme::palette::{Choice, Pal};
@@ -64,6 +64,45 @@ fn fallback_archive_structure() {
     ] {
         assert!(ini_value(&ini, key).is_some(), "missing {key}");
     }
+}
+
+#[test]
+fn the_vintage_variant_is_its_own_theme_with_vu_meters() {
+    let std_t = build_nirux(&noir());
+    let vin = build_nirux(&Variant::Vintage.apply(&noir()));
+    assert_eq!(vin.name, "NIRUX Vintage (Noir)");
+    assert_eq!(vin.file_name(), "NIRUX Vintage (Noir).ReaperThemeZip");
+    let a = zip::read(&std_t.zip()).unwrap();
+    let b = zip::read(&vin.zip()).unwrap();
+    let ini = String::from_utf8(b["NIRUX Vintage (Noir).ReaperTheme"].clone()).unwrap();
+    assert_eq!(
+        ini_value(&ini, "ui_img").as_deref(),
+        Some("NIRUX_Vintage_noir")
+    );
+    let info = String::from_utf8(b["NIRUX_Vintage_noir/nirux-reapertheme.txt"].clone()).unwrap();
+    assert!(info.contains("variant=vintage"));
+    // The same pictures, and only the meters differ.
+    assert_eq!(a.len(), b.len());
+    let mut changed = Vec::new();
+    for (k, v) in &a {
+        let kb = k
+            .replace("NIRUX_noir/", "NIRUX_Vintage_noir/")
+            .replace("NIRUX (Noir)", "NIRUX Vintage (Noir)");
+        if b[&kb] != *v {
+            changed.push(k.clone());
+        }
+    }
+    for k in &changed {
+        assert!(
+            k.contains("meter") || k.ends_with(".ReaperTheme") || k.ends_with(".txt"),
+            "{k} changed"
+        );
+    }
+    assert!(changed.iter().any(|k| k.contains("meter_strip_v")));
+    // A cream face behind the level: the unlit part of the strip is light.
+    let pm = Pixmap::decode_png(&b["NIRUX_Vintage_noir/meter_strip_v.png"]).unwrap();
+    let unlit = pm.pixel(1, pm.height() / 2).unwrap();
+    assert!(unlit.red() > 200 && unlit.green() > 170, "{unlit:?}");
 }
 
 #[test]
@@ -257,8 +296,21 @@ fn install_and_apply() {
     .unwrap();
     let t = build_nirux(&noir());
     let dst = install::install_theme(&d, &t.file_name(), &t.zip()).unwrap();
-    let script = install::install_script(&d).unwrap();
-    assert!(script.ends_with("Scripts/NIRUX/NIRUX - Load NIRUX theme.lua"));
+    let scripts = install::install_scripts(&d).unwrap();
+    assert!(scripts[0].ends_with("Scripts/NIRUX/NIRUX - Load NIRUX theme.lua"));
+    assert!(scripts[1].ends_with("Scripts/NIRUX/NIRUX - Load NIRUX Vintage theme.lua"));
+    let loader = fs::read_to_string(&scripts[1]).unwrap();
+    assert!(loader.contains("\"NIRUX Vintage.ReaperThemeZip\""));
+    assert!(!loader.contains("{NAME}"));
+    let vu = install::install_niruvu(&d, &noir()).unwrap();
+    assert!(vu.ends_with("Effects/NIRUX/niruvu.jsfx"));
+    for (name, _) in nirux_reapertheme::niruvu::SCRIPTS {
+        let s = fs::read_to_string(d.join("Scripts/NIRUX").join(name)).unwrap();
+        assert!(
+            s.contains("function niruvu_add") && !s.contains("{COMMON}"),
+            "{name}"
+        );
+    }
     assert_eq!(
         fs::read(ct.join("Default_7.0.ReaperThemeZip")).unwrap(),
         b"cockos"

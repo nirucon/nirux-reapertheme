@@ -99,10 +99,35 @@ pub fn install_theme(resource: &Path, file_name: &str, data: &[u8]) -> std::io::
 
 static LOAD_SCRIPT: &str = include_str!("../assets/nirux_load_theme.lua");
 
-/// The ReaScript that loads the NIRUX theme without a restart.
-pub fn install_script(resource: &Path) -> std::io::Result<PathBuf> {
-    let dst = resource.join("Scripts/NIRUX/NIRUX - Load NIRUX theme.lua");
-    write_atomic(&dst, LOAD_SCRIPT.as_bytes())?;
+/// The loader scripts by theme name ("NIRUX", "NIRUX Vintage").
+pub const LOADERS: &[&str] = &["NIRUX", "NIRUX Vintage"];
+
+/// The path of the loader script for a theme name.
+pub fn loader_path(resource: &Path, name: &str) -> PathBuf {
+    resource.join(format!("Scripts/NIRUX/NIRUX - Load {name} theme.lua"))
+}
+
+/// The ReaScripts that load the NIRUX themes without a restart.
+pub fn install_scripts(resource: &Path) -> std::io::Result<Vec<PathBuf>> {
+    let mut out = Vec::new();
+    for name in LOADERS {
+        let dst = loader_path(resource, name);
+        write_atomic(&dst, LOAD_SCRIPT.replace("{NAME}", name).as_bytes())?;
+        out.push(dst);
+    }
+    Ok(out)
+}
+
+/// NIRUVU (the needle VU meter) in Effects/NIRUX and its scripts in
+/// Scripts/NIRUX.
+pub fn install_niruvu(resource: &Path, p: &crate::palette::Pal) -> std::io::Result<PathBuf> {
+    use crate::niruvu;
+    let dst = resource.join(niruvu::JSFX_PATH);
+    write_atomic(&dst, niruvu::jsfx(p).as_bytes())?;
+    for (name, template) in niruvu::SCRIPTS {
+        let s = resource.join("Scripts/NIRUX").join(name);
+        write_atomic(&s, niruvu::script(template).as_bytes())?;
+    }
     Ok(dst)
 }
 

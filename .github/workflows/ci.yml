@@ -25,7 +25,8 @@ jobs:
         run: |
           target/release/nirux-reapertheme build --theme all --layout nirux --out "$RUNNER_TEMP/themes"
           ls -l "$RUNNER_TEMP/themes"
-          test "$(ls "$RUNNER_TEMP"/themes/*.ReaperThemeZip | wc -l)" = 4
+          test "$(ls "$RUNNER_TEMP"/themes/*.ReaperThemeZip | wc -l)" = 8
+          test -f "$RUNNER_TEMP/themes/NIRUX Vintage (Noir).ReaperThemeZip"
       - name: Install into a temporary home
         run: |
           T=$(mktemp -d)
@@ -33,15 +34,26 @@ jobs:
           mkdir -p "$T/.config/REAPER/ColorThemes"
           printf '[REAPER]\n' > "$T/.config/REAPER/reaper.ini"
           printf 'other' > "$T/.config/REAPER/ColorThemes/Other.ReaperThemeZip"
+          printf 'menu_bg #123456\n' > "$T/.config/REAPER/libSwell-user.colortheme"
           HOME="$T" XDG_CONFIG_HOME="$T/.config" CARGO_HOME="$R/.cargo" RUSTUP_HOME="$R/.rustup" \
             CARGO_TARGET_DIR="$PWD/target" bash ./install.sh --no-deps --apply
-          test -f "$T/.config/REAPER/ColorThemes/NIRUX.ReaperThemeZip"
-          test "$(cat "$T/.config/REAPER/ColorThemes/Other.ReaperThemeZip")" = other
-          grep -q 'lastthemefn5=.*NIRUX.ReaperThemeZip' "$T/.config/REAPER/reaper.ini"
+          C="$T/.config/REAPER"
+          test -f "$C/ColorThemes/NIRUX.ReaperThemeZip"
+          test -f "$C/ColorThemes/NIRUX Vintage.ReaperThemeZip"
+          test -f "$C/Effects/NIRUX/niruvu.jsfx"
+          test -f "$C/Scripts/NIRUX/NIRUX - Toggle NIRUVU on selected tracks.lua"
+          head -1 "$C/libSwell-user.colortheme" | grep -q 'made by nirux-reapertheme'
+          test "$(cat "$C/libSwell-user.colortheme.nirux-reapertheme.bak")" = 'menu_bg #123456'
+          test "$(cat "$C/ColorThemes/Other.ReaperThemeZip")" = other
+          grep -q 'lastthemefn5=.*NIRUX.ReaperThemeZip' "$C/reaper.ini"
           HOME="$T" XDG_CONFIG_HOME="$T/.config" "$T/.local/bin/nirux-reapertheme" status --json
           HOME="$T" XDG_CONFIG_HOME="$T/.config" bash ./uninstall.sh
-          test ! -e "$T/.config/REAPER/ColorThemes/NIRUX.ReaperThemeZip"
-          test -f "$T/.config/REAPER/ColorThemes/Other.ReaperThemeZip"
+          test ! -e "$C/ColorThemes/NIRUX.ReaperThemeZip"
+          test ! -e "$C/ColorThemes/NIRUX Vintage.ReaperThemeZip"
+          test ! -e "$C/Effects/NIRUX/niruvu.jsfx"
+          test "$(cat "$C/libSwell-user.colortheme")" = 'menu_bg #123456'
+          test ! -e "$C/libSwell-user.colortheme.nirux-reapertheme.bak"
+          test -f "$C/ColorThemes/Other.ReaperThemeZip"
       - name: Shell scripts
         run: bash -n install.sh && bash -n uninstall.sh
       - name: Keep the themes when a step fails

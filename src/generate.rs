@@ -35,6 +35,46 @@ impl Layout {
     }
 }
 
+/// The two versions of the theme.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Variant {
+    /// The plugins' amber LED meters.
+    Standard,
+    /// The same theme with the track and mixer meters as backlit VU faces.
+    Vintage,
+}
+
+impl Variant {
+    pub const ALL: [Variant; 2] = [Variant::Standard, Variant::Vintage];
+
+    /// "standard", "vintage" or "all".
+    pub fn parse(s: &str) -> Result<Vec<Variant>, String> {
+        match s {
+            "standard" | "modern" => Ok(vec![Variant::Standard]),
+            "vintage" => Ok(vec![Variant::Vintage]),
+            "all" | "both" => Ok(Variant::ALL.to_vec()),
+            _ => Err(format!(
+                "unknown variant {s:?}; use standard, vintage or all"
+            )),
+        }
+    }
+
+    pub fn slug(self) -> &'static str {
+        match self {
+            Variant::Standard => "standard",
+            Variant::Vintage => "vintage",
+        }
+    }
+
+    /// The palette for this variant.
+    pub fn apply(self, p: &Pal) -> Pal {
+        match self {
+            Variant::Standard => p.clone(),
+            Variant::Vintage => p.clone().vintage(),
+        }
+    }
+}
+
 /// A built theme, ready to be zipped.
 pub struct Theme {
     /// "NIRUX (Noir)"
@@ -57,10 +97,16 @@ impl Theme {
     }
 }
 
-/// The theme's name and folder for a palette.
+/// The theme's name and folder for a palette: "NIRUX", "NIRUX Vintage",
+/// "NIRUX (Noir)", "NIRUX Vintage (Noir)".
 pub fn names(p: &Pal) -> (String, String) {
+    let (name, folder) = if p.vintage {
+        ("NIRUX Vintage", "NIRUX_Vintage")
+    } else {
+        ("NIRUX", "NIRUX")
+    };
     if p.slug == "current" {
-        ("NIRUX".into(), "NIRUX".into())
+        (name.into(), folder.into())
     } else {
         let label = crate::palette::THEMES
             .iter()
@@ -68,10 +114,58 @@ pub fn names(p: &Pal) -> (String, String) {
             .map(|(_, l)| l.to_string())
             .unwrap_or_else(|| p.label.trim_start_matches("Niru ").to_string());
         (
-            format!("NIRUX ({label})"),
-            format!("NIRUX_{}", p.slug.replace('-', "_")),
+            format!("{name} ({label})"),
+            format!("{folder}_{}", p.slug.replace('-', "_")),
         )
     }
+}
+
+/// The colours of the meter scale text in the Vintage variant: ink on the
+/// cream face, cream on the ink of the level.
+fn vintage_scale(p: &Pal, lit: bool, alpha: u32) -> String {
+    let c = if lit { p.k.vu_top } else { p.k.ink };
+    format!("{} {} {} {alpha} 0 0 0 0", c.0, c.1, c.2)
+}
+
+/// Rewrite the meter scale colours of a layout for the Vintage variant.
+/// Only plain 8-number lists that show text (alpha above 0) and are grey
+/// are changed; red record-arm colours and hidden scales stay.
+pub fn vintage_meters(text: &str, p: &Pal) -> String {
+    let mut out = String::with_capacity(text.len());
+    for line in text.split_inclusive('\n') {
+        let code = line.split(';').next().unwrap_or("");
+        let unlit = code.contains("meter.scale.color.unlit");
+        let lit = code.contains("meter.scale.color.lit");
+        if !(unlit || lit) {
+            out.push_str(line);
+            continue;
+        }
+        let mut rest = line;
+        let mut new = String::new();
+        while let Some(i) = rest.find('[') {
+            new.push_str(&rest[..i]);
+            let Some(j) = rest[i..].find(']') else {
+                break;
+            };
+            let inner = &rest[i + 1..i + j];
+            let nums: Option<Vec<u32>> = inner.split_whitespace().map(|v| v.parse().ok()).collect();
+            let grey = nums.as_ref().is_some_and(|n| {
+                n.len() == 8 && n[3] > 0 && n[0].abs_diff(n[1]) < 12 && n[1].abs_diff(n[2]) < 12
+            });
+            new.push('[');
+            if grey {
+                let a = nums.unwrap()[3].max(150);
+                new.push_str(&vintage_scale(p, lit, a));
+            } else {
+                new.push_str(inner);
+            }
+            new.push(']');
+            rest = &rest[i + j + 1..];
+        }
+        new.push_str(rest);
+        out.push_str(&new);
+    }
+    out
 }
 
 fn rgb3(c: Rgb) -> String {
@@ -84,6 +178,15 @@ fn argb(c: Rgb, a: u8) -> String {
 
 /// The fallback layout with the palette's colours.
 pub fn rtconfig(p: &Pal) -> String {
+    let text = rtconfig_tokens(p);
+    if p.vintage {
+        vintage_meters(&text, p)
+    } else {
+        text
+    }
+}
+
+fn rtconfig_tokens(p: &Pal) -> String {
     let k = &p.k;
     let seltext = if p.light { Rgb(20, 18, 16) } else { Rgb::WHITE };
     RTCONFIG
@@ -131,10 +234,11 @@ fn reaper_section(folder: &str, source_fonts: Option<&[(String, String)]>) -> St
 /// A note in the archive for `status`.
 fn info(p: &Pal, layout: &str) -> Vec<u8> {
     format!(
-        "made by nirux-reapertheme {}\nversion={}\nlayout={layout}\ntheme={}\nsource={}\n",
+        "made by nirux-reapertheme {}\nversion={}\nlayout={layout}\ntheme={}\nvariant={}\nsource={}\n",
         env!("CARGO_PKG_VERSION"),
         env!("CARGO_PKG_VERSION"),
         p.label,
+        if p.vintage { "vintage" } else { "standard" },
         p.source
     )
     .into_bytes()
@@ -264,7 +368,15 @@ pub fn build_local(p: &Pal, src: &Source) -> Result<Theme, String> {
     )];
     files.push((
         format!("{folder}/rtconfig.txt"),
-        local::recolor_rtconfig(&src.rtconfig, p).into_bytes(),
+        {
+            let text = local::recolor_rtconfig(&src.rtconfig, p);
+            if p.vintage {
+                vintage_meters(&text, p)
+            } else {
+                text
+            }
+        }
+        .into_bytes(),
     ));
     files.push((
         format!("{folder}/nirux-reapertheme.txt"),
@@ -301,5 +413,39 @@ mod tests {
         let p = Pal::resolve(&Choice::Named("niru-carl-larsson".into()));
         assert_eq!(names(&p).0, "NIRUX (Carl Larsson)");
         assert_eq!(names(&p).1, "NIRUX_carl_larsson");
+        let v = Variant::Vintage.apply(&p);
+        assert_eq!(names(&v).0, "NIRUX Vintage (Carl Larsson)");
+        assert_eq!(names(&v).1, "NIRUX_Vintage_carl_larsson");
+        let c = Variant::Vintage.apply(&Pal::resolve(&Choice::Current));
+        assert_eq!(names(&c), ("NIRUX Vintage".into(), "NIRUX_Vintage".into()));
+    }
+
+    #[test]
+    fn variants_parse() {
+        assert_eq!(Variant::parse("all").unwrap(), Variant::ALL.to_vec());
+        assert_eq!(Variant::parse("vintage").unwrap(), vec![Variant::Vintage]);
+        assert!(Variant::parse("retro").is_err());
+    }
+
+    #[test]
+    fn vintage_meters_change_only_grey_scale_text() {
+        let p = Variant::Vintage.apply(&Pal::resolve(&Choice::Named("niru-noir".into())));
+        let src = "  set tcp.meter.scale.color.unlit.top ?recarm [255 64 0 255 0 0 0 0] [255 255 255 60 0 0 0 0]\n  set tcp.meter.scale.color.lit.top ?hide{0} [0 0 0 0 0 0 0 0] [0 0 0 170 0 0 0 0]\n  set tcp.label.color [200 200 200]\n";
+        let out = vintage_meters(src, &p);
+        let l: Vec<&str> = out.lines().collect();
+        assert!(l[0].contains("[255 64 0 255 0 0 0 0]"));
+        assert!(!l[0].contains("[255 255 255 60 0 0 0 0]"));
+        assert!(l[1].contains("[0 0 0 0 0 0 0 0]"));
+        assert!(!l[1].contains("[0 0 0 170 0 0 0 0]"));
+        assert_eq!(l[2], "  set tcp.label.color [200 200 200]");
+        // The fallback layout differs between the two variants only in
+        // the meter scale colours.
+        let std = rtconfig(&Pal::resolve(&Choice::Named("niru-noir".into())));
+        let vin = rtconfig(&p);
+        for (a, b) in std.lines().zip(vin.lines()) {
+            if a != b {
+                assert!(a.contains("meter.scale.color"), "{a}");
+            }
+        }
     }
 }
