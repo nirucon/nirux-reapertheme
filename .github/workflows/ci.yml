@@ -1,0 +1,63 @@
+name: ci
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  rust:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - name: Format
+        run: cargo fmt --all -- --check
+      - name: Clippy
+        run: cargo clippy --locked --release --all-targets -- -D warnings
+      - name: Tests
+        run: cargo test --locked --release
+      - name: Build the NIRUX layout themes
+        run: |
+          target/release/nirux-reapertheme build --theme all --layout nirux --out "$RUNNER_TEMP/themes"
+          ls -l "$RUNNER_TEMP/themes"
+          test "$(ls "$RUNNER_TEMP"/themes/*.ReaperThemeZip | wc -l)" = 4
+      - name: Install into a temporary home
+        run: |
+          T=$(mktemp -d)
+          R=$HOME
+          mkdir -p "$T/.config/REAPER/ColorThemes"
+          printf '[REAPER]\n' > "$T/.config/REAPER/reaper.ini"
+          printf 'other' > "$T/.config/REAPER/ColorThemes/Other.ReaperThemeZip"
+          HOME="$T" XDG_CONFIG_HOME="$T/.config" CARGO_HOME="$R/.cargo" RUSTUP_HOME="$R/.rustup" \
+            CARGO_TARGET_DIR="$PWD/target" bash ./install.sh --no-deps --apply
+          test -f "$T/.config/REAPER/ColorThemes/NIRUX.ReaperThemeZip"
+          test "$(cat "$T/.config/REAPER/ColorThemes/Other.ReaperThemeZip")" = other
+          grep -q 'lastthemefn5=.*NIRUX.ReaperThemeZip' "$T/.config/REAPER/reaper.ini"
+          HOME="$T" XDG_CONFIG_HOME="$T/.config" "$T/.local/bin/nirux-reapertheme" status --json
+          HOME="$T" XDG_CONFIG_HOME="$T/.config" bash ./uninstall.sh
+          test ! -e "$T/.config/REAPER/ColorThemes/NIRUX.ReaperThemeZip"
+          test -f "$T/.config/REAPER/ColorThemes/Other.ReaperThemeZip"
+      - name: Shell scripts
+        run: bash -n install.sh && bash -n uninstall.sh
+      - name: Keep the themes when a step fails
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: themes
+          path: ${{ runner.temp }}/themes
+          retention-days: 1
+          if-no-files-found: ignore
+
+  msrv:
+    # Cargo.toml declares rust-version 1.85, which is also Debian 13's rustc.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@1.85
+      - name: Tests on the declared rust-version
+        run: cargo test --locked

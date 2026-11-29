@@ -1,0 +1,303 @@
+//! Whole-theme tests: the fallback theme, the local layout from a
+//! synthetic Reapertips-like theme, palette resolution and installing.
+use nirux_reapertheme::colors;
+use nirux_reapertheme::generate::{self, build_local, build_nirux, fallback_templates};
+use nirux_reapertheme::install;
+use nirux_reapertheme::local;
+use nirux_reapertheme::palette::{Choice, Pal};
+use nirux_reapertheme::template::{Frame, Mark};
+use nirux_reapertheme::zip;
+use std::collections::BTreeMap;
+use std::fs;
+use std::path::PathBuf;
+use tiny_skia::{Color, Pixmap};
+
+fn tmp(name: &str) -> PathBuf {
+    let d = std::env::temp_dir().join(format!("nxrt-it-{name}-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&d);
+    fs::create_dir_all(&d).unwrap();
+    d
+}
+
+fn noir() -> Pal {
+    Pal::resolve(&Choice::Named("niru-noir".into()))
+}
+
+fn ini_value(ini: &str, key: &str) -> Option<String> {
+    ini.lines()
+        .find_map(|l| l.strip_prefix(&format!("{key}=")))
+        .map(str::to_string)
+}
+
+#[test]
+fn fallback_archive_structure() {
+    let t = build_nirux(&noir());
+    let files = zip::read(&t.zip()).unwrap();
+    let ini = String::from_utf8(files["NIRUX (Noir).ReaperTheme"].clone()).unwrap();
+    assert_eq!(ini_value(&ini, "ui_img").as_deref(), Some("NIRUX_noir"));
+    assert!(files.contains_key("NIRUX_noir/rtconfig.txt"));
+    // Everything else is in the image folder, and every picture decodes.
+    for (k, v) in &files {
+        if k.ends_with(".ReaperTheme") {
+            assert!(!k.contains('/'));
+            continue;
+        }
+        assert!(k.starts_with("NIRUX_noir/"), "{k}");
+        if k.ends_with(".png") {
+            Pixmap::decode_png(v).unwrap_or_else(|e| panic!("{k}: {e}"));
+        }
+    }
+    assert_eq!(
+        t.images,
+        files.keys().filter(|k| k.ends_with(".png")).count()
+    );
+    // Every REAPER 7 colour key is set.
+    for k in colors::keys() {
+        assert!(ini_value(&ini, &k.name).is_some(), "missing {}", k.name);
+    }
+    for key in [
+        "lb_font",
+        "tl_font",
+        "trans_font",
+        "user_font1",
+        "user_font15",
+    ] {
+        assert!(ini_value(&ini, key).is_some(), "missing {key}");
+    }
+}
+
+#[test]
+fn every_fallback_picture_has_its_size_and_markers() {
+    let t = build_nirux(&noir());
+    let files = zip::read(&t.zip()).unwrap();
+    for tpl in fallback_templates() {
+        let key = format!("NIRUX_noir/{}.png", tpl.path);
+        let pm =
+            Pixmap::decode_png(files.get(&key).unwrap_or_else(|| panic!("{key} missing"))).unwrap();
+        assert_eq!((pm.width(), pm.height()), (tpl.w, tpl.h), "{key}");
+        if let Some(f) = &tpl.frame {
+            assert_eq!(Frame::from_pixmap(&pm).as_ref(), Some(f), "{key} markers");
+        }
+    }
+}
+
+/// The element sizes in the layout match the pictures drawn for them.
+#[test]
+fn layout_elements_fit_their_pictures() {
+    let rt = generate::rtconfig(&noir());
+    let size_of = |elem: &str| -> (u32, u32) {
+        let line = rt
+            .lines()
+            .find(|l| l.trim_start().starts_with(&format!("set {elem} ")) && l.contains("nx_k"))
+            .unwrap_or_else(|| panic!("{elem} not in the layout"));
+        let after = &line[line.find("nx_k").unwrap()..];
+        let list = &after[after.find('[').unwrap() + 1..after.find(']').unwrap()];
+        let n: Vec<u32> = list
+            .split_whitespace()
+            .map(|v| v.parse().unwrap_or(0))
+            .collect();
+        (n[2], n[3])
+    };
+    let table = fallback_templates();
+    let state = |name: &str| -> (u32, u32) {
+        let t = table.iter().find(|t| t.path == name).unwrap();
+        let (_, _, w, h) = t.content();
+        let m = t.fixed();
+        if name.ends_with("_ol") {
+            (w / 3 - m.l - m.r, h - m.t - m.b)
+        } else {
+            (w / 3, h)
+        }
+    };
+    for (elem, pic) in [
+        ("tcp.mute", "track_mute_off_ol"),
+        ("tcp.recarm", "track_recarm_off"),
+        ("tcp.fx", "track_fx_norm"),
+        ("tcp.fxbyp", "track_fxon_h"),
+        ("tcp.env", "track_env"),
+        ("tcp.recmon", "track_monitor_on_ol"),
+        ("tcp.folder", "track_folder_on"),
+        ("tcp.foldercomp", "track_fcomp_off"),
+        ("mcp.mute", "mcp_mute_off"),
+        ("mcp.phase", "mcp_phase_norm"),
+        ("trans.play", "transport_play"),
+        ("trans.rec", "transport_record"),
+        ("trans.stop", "transport_stop"),
+    ] {
+        assert_eq!(size_of(elem), state(pic), "{elem} and {pic}");
+    }
+}
+
+fn picture(w: u32, h: u32, frame: bool) -> Vec<u8> {
+    let mut pm = Pixmap::new(w, h).unwrap();
+    pm.fill(Color::from_rgba8(60, 60, 60, 255));
+    if frame {
+        let f = Frame {
+            top: (0..w)
+                .map(|x| if x < 3 { Mark::Pink } else { Mark::None })
+                .collect(),
+            left: (0..h)
+                .map(|y| if y < 2 { Mark::Pink } else { Mark::None })
+                .collect(),
+            bottom: (0..w)
+                .map(|x| if x + 2 >= w { Mark::Yellow } else { Mark::None })
+                .collect(),
+            right: (0..h)
+                .map(|y| if y + 2 >= h { Mark::Pink } else { Mark::None })
+                .collect(),
+        };
+        f.apply(&mut pm);
+    }
+    pm.encode_png().unwrap()
+}
+
+/// A theme shaped like Reapertips (zip, image folder, rtconfig, scaled
+/// folders, an optional folder), made up for the test.
+fn synthetic_theme(dir: &std::path::Path) -> PathBuf {
+    let mut files: Vec<(String, Vec<u8>)> = vec![
+        (
+            "Tips (Linux).ReaperTheme".into(),
+            b"[color theme]\ncol_arrangebg=4342338\ncol_main_resize=3289650\ncol_main_bg=-2144193998\n[REAPER]\nui_img=Tips_unpacked\nlb_font=F5FFFFFF00000000000000000000000090010000000000000302012243616C69627269000000000000000000000000000000000000000000000000005D\n"
+                .to_vec(),
+        ),
+        (
+            "Tips_imgs/rtconfig.txt".into(),
+            b"version 6.0\nset tcp.label.color [200 200 200]\nset tcp.mute [0 0 21 20]\n".to_vec(),
+        ),
+        ("Tips_imgs/tcp_bg.png".into(), picture(48, 12, true)),
+        ("Tips_imgs/track_mute_on.png".into(), picture(60, 20, false)),
+        ("Tips_imgs/toolbar_custom_thing.png".into(), picture(90, 30, false)),
+        ("Tips_imgs/tcp_vol_knob_stack.png".into(), picture(20, 939, false)),
+        ("Tips_imgs/150/track_mute_on.png".into(), picture(90, 30, false)),
+        ("Tips_imgs/!optional/x/tcp_bg.png".into(), picture(5, 5, false)),
+    ];
+    files.sort();
+    let path = dir.join("Tips Theme.ReaperThemeZip");
+    fs::write(&path, zip::write(&files)).unwrap();
+    path
+}
+
+#[test]
+fn local_layout_from_a_reapertips_like_theme() {
+    let d = tmp("local");
+    let ct = d.join("ColorThemes");
+    fs::create_dir_all(&ct).unwrap();
+    synthetic_theme(&ct);
+    // Not named Reapertips: not found.
+    assert!(local::find(&ct).is_none());
+    fs::rename(
+        ct.join("Tips Theme.ReaperThemeZip"),
+        ct.join("Reapertips Theme.ReaperThemeZip"),
+    )
+    .unwrap();
+    let found = local::find(&ct).unwrap();
+    let src = local::read(&found).unwrap();
+    // The image folder is the one with rtconfig.txt even when ui_img
+    // names another; the optional folder is left out.
+    let names: Vec<&str> = src.images.keys().map(String::as_str).collect();
+    assert_eq!(
+        names,
+        [
+            "150/track_mute_on",
+            "tcp_bg",
+            "tcp_vol_knob_stack",
+            "toolbar_custom_thing",
+            "track_mute_on"
+        ]
+    );
+    let p = Pal::resolve(&Choice::Named("niru-carl-larsson".into()));
+    let t = build_local(&p, &src).unwrap();
+    assert_eq!(t.layout, "reapertips");
+    let files: BTreeMap<String, Vec<u8>> = zip::read(&t.zip()).unwrap();
+    for (path, bytes) in &src.images {
+        let srcpm = Pixmap::decode_png(bytes).unwrap();
+        let out = Pixmap::decode_png(&files[&format!("NIRUX_carl_larsson/{path}.png")]).unwrap();
+        assert_eq!(
+            (out.width(), out.height()),
+            (srcpm.width(), srcpm.height()),
+            "{path}"
+        );
+        assert_eq!(
+            Frame::from_pixmap(&out),
+            Frame::from_pixmap(&srcpm),
+            "{path} markers"
+        );
+    }
+    let rt = String::from_utf8(files["NIRUX_carl_larsson/rtconfig.txt"].clone()).unwrap();
+    assert!(rt.contains("set tcp.mute [0 0 21 20]"));
+    assert!(
+        !rt.contains("[200 200 200]"),
+        "label colour follows the theme"
+    );
+    let ini = String::from_utf8(files["NIRUX (Carl Larsson).ReaperTheme"].clone()).unwrap();
+    assert!(ini_value(&ini, "col_main_resize").is_some());
+    assert_eq!(ini.matches("\ncol_main_bg=").count(), 1);
+    assert_eq!(
+        ini_value(&ini, "ui_img").as_deref(),
+        Some("NIRUX_carl_larsson")
+    );
+    let font = ini_value(&ini, "lb_font").unwrap();
+    assert_eq!(
+        nirux_reapertheme::fonts::Font::decode(&font).unwrap().face,
+        nirux_reapertheme::fonts::SANS
+    );
+    fs::remove_dir_all(&d).unwrap();
+}
+
+#[test]
+fn install_and_apply() {
+    let d = tmp("install");
+    let ct = d.join("ColorThemes");
+    fs::create_dir_all(&ct).unwrap();
+    fs::write(ct.join("Default_7.0.ReaperThemeZip"), b"cockos").unwrap();
+    fs::write(
+        d.join("reaper.ini"),
+        "[REAPER]\nlastthemefn5=/x/Default_7.0.ReaperThemeZip\n",
+    )
+    .unwrap();
+    let t = build_nirux(&noir());
+    let dst = install::install_theme(&d, &t.file_name(), &t.zip()).unwrap();
+    let script = install::install_script(&d).unwrap();
+    assert!(script.ends_with("Scripts/NIRUX/NIRUX - Load NIRUX theme.lua"));
+    assert_eq!(
+        fs::read(ct.join("Default_7.0.ReaperThemeZip")).unwrap(),
+        b"cockos"
+    );
+    // A REAPER that runs keeps its ini.
+    assert!(install::apply(&d, &dst, true).is_err());
+    assert_eq!(
+        install::current_theme(&d).unwrap(),
+        "/x/Default_7.0.ReaperThemeZip"
+    );
+    install::apply(&d, &dst, false).unwrap();
+    assert_eq!(install::current_theme(&d).unwrap(), dst.to_string_lossy());
+    assert!(d.join("reaper.ini.nirux-reapertheme.bak").is_file());
+    fs::remove_dir_all(&d).unwrap();
+}
+
+/// The palette comes from NIRUX the way the plugins get it: the theme in
+/// niruwm's config.toml with the appearance.toml overrides.
+#[test]
+fn current_palette_follows_nirux_and_appearance() {
+    let d = tmp("palette");
+    let cfg = d.join("config");
+    fs::create_dir_all(cfg.join("niruwm")).unwrap();
+    fs::write(cfg.join("niruwm/config.toml"), "theme = \"niru-nord\"\n").unwrap();
+    // Only this test changes the environment in this test binary.
+    std::env::set_var("HOME", &d);
+    std::env::set_var("XDG_CONFIG_HOME", &cfg);
+    std::env::set_var("XDG_CURRENT_DESKTOP", "niru");
+    let p = Pal::resolve(&Choice::Current);
+    assert_eq!(p.label, "Niru Nord");
+    assert_eq!(p.slug, "current");
+    assert_eq!(generate::names(&p).0, "NIRUX");
+    fs::write(
+        cfg.join("niruwm/appearance.toml"),
+        "schema = 1\n[colors]\nfocus = \"#d08770\"\n",
+    )
+    .unwrap();
+    let q = Pal::resolve(&Choice::Current);
+    assert_eq!(q.theme.focus, niruaudio::gui::theme::Rgb(0xd0, 0x87, 0x70));
+    assert_ne!(q.k.accent, p.k.accent);
+    fs::remove_dir_all(&d).unwrap();
+}
