@@ -46,6 +46,8 @@ function col(r g b a) ( gfx_r = r / 255; gfx_g = g / 255; gfx_b = b / 255; gfx_a
 
 // The retro 8x8 letters of the NIRUX AUDIO kit, dot size px.
 function retro(x y px s) local(i n c row bits k) (
+  px = max(1, floor(px));
+  x = floor(x); y = floor(y);
   n = strlen(s);
   i = 0;
   while (i < n) (
@@ -56,7 +58,7 @@ function retro(x y px s) local(i n c row bits k) (
       bits = FONT[c * 8 + row];
       k = 0;
       while (k < 8) (
-        bits & (128 >> k) ? gfx_rect(x + (i * 8 + k) * px, y + row * px, max(px, 1), max(px, 1));
+        bits & (128 >> k) ? gfx_rect(x + (i * 8 + k) * px, y + row * px, px, px);
         k += 1;
       );
       row += 1;
@@ -67,13 +69,16 @@ function retro(x y px s) local(i n c row bits k) (
 
 function retro_w(s px) ( strlen(s) * 8 * px; );
 
-// The scale position 0..1 of a VU reading (1.0 = 0 VU), like NIRUVERB's VU.
-function vupos(v) local(d) (
-  d = 20 * log10(max(v, 0.00001));
-  min(max(0.8 + d / 36, -0.06), 1.1);
+// The scale position of a reading v (1.0 = 0 VU) on a classic VU scale,
+// linear in voltage: -20 VU at 0, +3 VU at 1, 0 VU at about 0.69. The
+// needle rests a little below -20.
+function vupos(v) (
+  min(max((v - 0.1) / 1.3125, -0.075), 1.06);
 );
 
-function ang(p) ( (-48 + 96 * p) * $pi / 180; );
+function dbpos(d) ( vupos(10 ^ (d / 20)); );
+
+function ang(p) ( (-46 + 92 * p) * $pi / 180; );
 
 // A needle from the pivot to the tip, drawn only inside the face.
 function hand(px py len a fy fb) local(sx sy tx ty t) (
@@ -100,9 +105,6 @@ function meter(x y w h lab v1 v2 two pk) local(fx fy fw fh fb px py r a p d t bi
   col({VU_TOP}, 1);
   gfx_gradrect(fx, fy, fw, fh, gfx_r, gfx_g, gfx_b, 1, 0, 0, 0, 0,
     ({VU_BOT_R} / 255 - gfx_r) / fh, ({VU_BOT_G} / 255 - gfx_g) / fh, ({VU_BOT_B} / 255 - gfx_b) / fh, 0);
-  // The glow of the lamp behind the face.
-  col(255, 244, 214, 0.22);
-  gfx_circle(fx + fw * 0.5, fy + fh * 0.62, min(fw * 0.42, fh * 0.55), 1, 1);
   big = fh >= 56 * sc;
   top = (big ? 17 : fh >= 30 * sc ? 6 : 4) * sc;
   side = (big ? 16 : 5) * sc;
@@ -114,11 +116,11 @@ function meter(x y w h lab v1 v2 two pk) local(fx fy fw fh fb px py r a p d t bi
   py = fy + top + r;
   // Scale arc: ink to 0 VU, a red band from 0 to +3.
   col({INK}, 1);
-  gfx_arc(px, py, r, ang(vupos(0.1)), ang(vupos(1)), 1);
+  gfx_arc(px, py, r, ang(0), ang(dbpos(0)), 1);
   col({RED}, 1);
   t = 0;
   while (t < (big ? 3 : 2) * sc) (
-    gfx_arc(px, py, r + t, ang(vupos(1)), ang(vupos(1.4125)), 1);
+    gfx_arc(px, py, r + t, ang(dbpos(0)), ang(1), 1);
     t += 0.5;
   );
   // Ticks and numbers.
@@ -127,7 +129,7 @@ function meter(x y w h lab v1 v2 two pk) local(fx fy fw fh fb px py r a p d t bi
   while (d <= 3) (
     lw = (d == -20 || d == -10 || d == -7 || d == -5 || d == -3 || d == 0 || d == 3);
     (lw || (d >= -2 && big) || (d > 0)) ? (
-      a = ang(0.8 + d / 36);
+      a = ang(dbpos(d));
       d > 0 ? col({RED}, 1) : col({INK}, 1);
       t = (lw ? (big ? 6 : 3) : (big ? 4 : 2)) * sc;
       gfx_line(px + r * sin(a), py - r * cos(a), px + (r + t) * sin(a), py - (r + t) * cos(a), 1);
@@ -228,12 +230,12 @@ embedded ? (
   gfx_rect(0, 0, w, h);
   h > 120 * sc ? (
     col({TEXT}, 1);
-    retro(12 * sc, 8 * sc, 1.6 * sc, "NIRUVU");
-    col({ACCENT}, 1);   gfx_rect(13 * sc, 23 * sc, 6 * sc, 2 * sc);
-    col({ACCENT}, 0.7); gfx_rect(21 * sc, 23 * sc, 6 * sc, 2 * sc);
-    col({ACCENT}, 0.45); gfx_rect(29 * sc, 23 * sc, 6 * sc, 2 * sc);
+    retro(12 * sc, 5 * sc, 2 * sc, "NIRUVU");
+    col({ACCENT}, 1);   gfx_rect(13 * sc, 24 * sc, 7 * sc, 2 * sc);
+    col({ACCENT}, 0.7); gfx_rect(22 * sc, 24 * sc, 7 * sc, 2 * sc);
+    col({ACCENT}, 0.45); gfx_rect(31 * sc, 24 * sc, 7 * sc, 2 * sc);
     col({LABEL}, 1);
-    gfx_setfont(1, "Noto Sans", floor(8 * sc));
+    gfx_setfont(1, "Noto Sans", floor(10 * sc));
     #t = sprintf(#, "0 VU = %.1f dBFS", ref_db);
     gfx_measurestr(#t, tw, th);
     gfx_x = w - tw - 12 * sc; gfx_y = 10 * sc;
@@ -245,7 +247,7 @@ embedded ? (
 pl = pk_l > 0; pr = pk_r > 0;
 needles == 1 ? (
   meter(x, y, w, h, "VU", yl, yl, 0, pl || pr);
-) : w >= h * 2.6 ? (
+) : (w >= h * 2.6 && h >= 34 * sc) ? (
   gap = embedded ? 1 : 6 * sc;
   hw = floor((w - gap) * 0.5);
   meter(x, y, hw, h, "L", yl, yl, 0, pl);
