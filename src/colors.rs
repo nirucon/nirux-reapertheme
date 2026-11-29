@@ -259,9 +259,21 @@ pub fn color_of(key: &str, p: &Pal) -> Option<Rgb> {
         "col_routinghl1" => k.text,
         "col_routinghl2" => k.accent,
         "col_routingact" => p.cool,
-        // Meters: amber like the plugins' LEDs, red at the top.
-        "col_vudoint" => darker(k.lcd_bg, 0.3),
+        // Meters: amber like the plugins' LEDs (interlaced like LED
+        // segments; any value but 0 turns that on), red at the top. The
+        // Vintage meters are a solid backlit face.
+        "col_vudoint" => {
+            if p.vintage {
+                Rgb::BLACK
+            } else {
+                darker(k.lcd_bg, 0.3)
+            }
+        }
         "col_vuclip" => p.rec,
+        "col_vutop" if p.vintage => k.needle_red,
+        "col_vumid" if p.vintage => Rgb(112, 58, 30),
+        "col_vubot" if p.vintage => k.ink,
+        "col_vuintcol" if p.vintage => k.vu_top.mix(k.vu_bottom, 0.3),
         "col_vutop" => Rgb(240, 110, 60),
         "col_vumid" => k.accent,
         "col_vubot" => darker(k.accent, 0.25),

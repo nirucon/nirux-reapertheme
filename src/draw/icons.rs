@@ -190,6 +190,8 @@ pub const POWER: &[&str] = &[
 ];
 pub const PLUS: &[&str] = &["..#..", "..#..", "#####", "..#..", "..#.."];
 pub const MINUS: &[&str] = &["#####"];
+/// The small arrow of a drop-down.
+pub const DROP: &[&str] = &["#####", ".###.", "..#.."];
 pub const CROSS: &[&str] = &["#...#", ".#.#.", "..#..", ".#.#.", "#...#"];
 pub const DOWN: &[&str] = &["#######", ".#####.", "..###..", "...#..."];
 pub const UP: &[&str] = &["...#...", "..###..", ".#####.", "#######"];

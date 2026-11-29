@@ -117,7 +117,7 @@ fn is_background(n: &str) -> bool {
 /// Pictures the generator leaves to REAPER in the fallback (it draws them
 /// from the theme colours) but repaints in a local layout.
 pub fn fallback_skips(name: &str) -> bool {
-    name.starts_with("scrollbar") || name.starts_with("item_bg")
+    name.starts_with("item_bg")
 }
 
 /// Draw one image. `src` is the picture being replaced, in a local layout;
@@ -180,6 +180,37 @@ fn keep_markers(src: &Pixmap, out: &mut Pixmap) {
             *o = *s;
         }
     }
+}
+
+/// The size of REAPER's scrollbar atlas.
+const SCROLLBAR_SIZE: (u32, u32) = (204, 238);
+
+/// The marker runs (x, y, w, h) of REAPER's scrollbar atlas: the fixed
+/// ends of the horizontal parts on rows 35 and 89, the fixed ends and the
+/// middle of the vertical parts in columns 52 and 168.
+const SCROLLBAR_MARKS: &[(u32, u32, u32, u32)] = &[
+    (0, 35, 25, 1),
+    (180, 35, 24, 1),
+    (0, 89, 13, 1),
+    (83, 89, 2, 1),
+    (153, 89, 14, 1),
+    (52, 91, 1, 6),
+    (52, 164, 1, 2),
+    (52, 231, 1, 7),
+    (168, 37, 1, 29),
+    (168, 209, 1, 29),
+];
+
+/// The highest alpha in a part of a picture.
+fn max_alpha(pm: &Pixmap, x0: u32, y0: u32, w: u32, h: u32) -> u8 {
+    let mut a = 0;
+    for y in y0..(y0 + h).min(pm.height()) {
+        for x in x0..(x0 + w).min(pm.width()) {
+            let i = (y * pm.width() + x) as usize;
+            a = a.max(pm.pixels()[i].alpha());
+        }
+    }
+    a
 }
 
 fn is_marker(c: &tiny_skia::PremultipliedColorU8) -> bool {
@@ -301,7 +332,8 @@ pub fn face_of(name: &str, _p: &Pal) -> Face {
         } else {
             "OFF"
         };
-        return txt(t, if t == "OFF" { Lit::Off } else { Lit::On });
+        // The usual mode stays quiet; only "off" stands out, dimmed.
+        return txt(t, if t == "OFF" { Lit::Empty } else { Lit::Off });
     }
     if has("fcomp") {
         return if has("tiny") {
@@ -635,7 +667,7 @@ impl Draw<'_> {
                 true
             }
             Kind::KnobStack => {
-                self.knob_stack(c);
+                self.knob_stack(c, src);
                 true
             }
             Kind::KnobBody => {
@@ -688,7 +720,13 @@ impl Draw<'_> {
             }
             Kind::MeterBg => {
                 let e = self.element();
-                c.rect(e, p.k.lcd_bg, 1.0);
+                // The vintage meters sit in a black bezel.
+                let bg = if p.vintage {
+                    Rgb(20, 20, 22)
+                } else {
+                    p.k.lcd_bg
+                };
+                c.rect(e, bg, 1.0);
                 if e.w > 6.0 && e.h > 6.0 {
                     c.rrect_stroke(e, 1.0, Rgb::BLACK, 0.5, 1.0);
                 }
@@ -724,7 +762,7 @@ impl Draw<'_> {
                 self.colormap(c);
                 true
             }
-            Kind::Scrollbar => false,
+            Kind::Scrollbar => self.scrollbar(c, src),
             Kind::ListRow => {
                 self.list_rows(c);
                 true
@@ -749,7 +787,13 @@ impl Draw<'_> {
 
     fn three_states(&self) -> bool {
         let (_, _, w, h) = self.t.content();
-        w % 3 == 0 && w / 3 >= h / 3
+        (w % 3 == 0 && w / 3 >= h / 3) || (self.dropdown() && w >= 3 * h)
+    }
+
+    /// A record mode selector: three states side by side (with a pixel
+    /// or two left over), "IN" and a small arrow like a drop-down.
+    fn dropdown(&self) -> bool {
+        self.name.contains("recmode")
     }
 
     /// Three button states side by side, filling the content.
@@ -936,6 +980,17 @@ impl Draw<'_> {
             }
             _ => {}
         }
+        if self.dropdown() && body.w > body.h * 1.8 {
+            let a = R::new(body.right() - body.h, body.y, body.h * 0.8, body.h);
+            parts::bitmap(
+                c,
+                a,
+                1.0 * s.max(1.0).floor(),
+                col.mix(p.k.label, 0.5),
+                1.0,
+                icons::DROP,
+            );
+        }
     }
 
     fn toolbar(&self, c: &mut Canvas) {
@@ -978,7 +1033,7 @@ impl Draw<'_> {
         }
     }
 
-    fn knob_stack(&self, c: &mut Canvas) {
+    fn knob_stack(&self, c: &mut Canvas, src: Option<&Pixmap>) {
         let p = self.p;
         let (w, h) = (self.t.w, self.t.h);
         let vertical = h >= w;
@@ -986,6 +1041,21 @@ impl Draw<'_> {
         let n = (w.max(h)).div_ceil(size).max(2);
         let bipolar = self.name.contains("pan") || self.name.contains("wid");
         for i in 0..n {
+            // A frame the layout leaves (nearly) empty stays empty: REAPER
+            // shows the first frame of a send knob on every empty slot.
+            if i == 0 && self.name.contains("send_knob") {
+                continue;
+            }
+            if let Some(src) = src {
+                let (x0, y0) = if vertical {
+                    (0, i * size)
+                } else {
+                    (i * size, 0)
+                };
+                if max_alpha(src, x0, y0, size, size) < 48 {
+                    continue;
+                }
+            }
             let v = i as f32 / (n - 1) as f32;
             let (cx, cy) = if vertical {
                 (w as f32 * 0.5, (i * size) as f32 + size as f32 * 0.5)
@@ -996,53 +1066,72 @@ impl Draw<'_> {
         }
     }
 
-    fn meter_strip(&self, c: &mut Canvas) {
+    /// The colour of a meter strip in level zone `z` (0 low, 1 middle,
+    /// 2 high, 3 over), lit or not, at `t` along the meter (0 quiet end).
+    fn meter_color(&self, z: usize, lit: bool, t: f32) -> Rgb {
         let p = self.p;
-        let (w, h) = (self.t.w, self.t.h);
-        // Slices of (unlit, lit) pairs across the short side, the level
-        // along the long side (top is loud for a vertical meter).
-        let vertical = self.name.contains("_v");
-        let (across, along) = if vertical { (w, h) } else { (h, w) };
-        let pairs = 4u32;
-        let slice = (across / (pairs * 2)).max(1);
+        let k = &p.k;
+        let rms = self.name.contains("rms");
+        if p.vintage {
+            // A backlit VU face: amber at the quiet end, cream towards the
+            // top, ink for the level and a red band over 0.
+            let ink = if rms { k.ink.mix(p.cool, 0.35) } else { k.ink };
+            let _ = t;
+            let face = k.vu_top.mix(k.vu_bottom, 0.3);
+            return match (z, lit) {
+                (3, false) => Rgb(238, 180, 156),
+                (3, true) => k.needle_red,
+                (2, true) => Rgb(112, 58, 30),
+                (_, true) => ink,
+                (_, false) => face,
+            };
+        }
         let zones = [
-            (p.k.accent.mix(Rgb::BLACK, 0.15), p.k.accent),
+            (k.accent.mix(Rgb::BLACK, 0.15), k.accent),
             (
-                p.k.accent.mix(Rgb::BLACK, 0.05),
-                p.k.accent.mix(Rgb::WHITE, 0.2),
+                k.accent.mix(Rgb::BLACK, 0.05),
+                k.accent.mix(Rgb::WHITE, 0.2),
             ),
             (Rgb(230, 130, 50), Rgb(245, 150, 60)),
             (p.rec, p.rec.mix(Rgb::WHITE, 0.1)),
         ];
-        let rms = self.name.contains("rms");
-        for z in 0..pairs {
-            let (lo, hi) = zones[z as usize];
-            let (lo, hi) = if rms {
-                (lo.mix(p.cool, 0.6), hi.mix(p.cool, 0.6))
-            } else {
-                (lo, hi)
-            };
-            for lit in 0..2u32 {
-                let a0 = (z * 2 + lit) * slice;
+        let (lo, hi) = zones[z.min(3)];
+        let (lo, hi) = if rms {
+            (lo.mix(p.cool, 0.6), hi.mix(p.cool, 0.6))
+        } else {
+            (lo, hi)
+        };
+        let base = lo.mix(hi, t);
+        if lit {
+            base
+        } else {
+            k.lcd_bg.mix(base, 0.16)
+        }
+    }
+
+    fn meter_strip(&self, c: &mut Canvas) {
+        let (w, h) = (self.t.w, self.t.h);
+        // Slices of (unlit, lit) pairs across the short side, one pair for
+        // each level zone, the level along the long side (top is loud for
+        // a vertical meter).
+        let vertical = self.name.contains("_v");
+        let (across, along) = if vertical { (w, h) } else { (h, w) };
+        let slice = (across / 8).max(1);
+        for z in 0..4usize {
+            for lit in [false, true] {
+                let a0 = (z as u32 * 2 + lit as u32) * slice;
                 for j in 0..along {
-                    // Level 0 at the bottom (vertical) or left.
                     let t = if vertical {
                         1.0 - j as f32 / along.max(1) as f32
                     } else {
                         j as f32 / along.max(1) as f32
-                    };
-                    let base = lo.mix(hi, t);
-                    let col = if lit == 1 {
-                        base
-                    } else {
-                        p.k.lcd_bg.mix(base, 0.16)
                     };
                     let r = if vertical {
                         rf(a0, j, slice, 1)
                     } else {
                         rf(j, a0, 1, slice)
                     };
-                    c.rect(r, col, 1.0);
+                    c.rect(r, self.meter_color(z, lit, t), 1.0);
                 }
             }
         }
@@ -1051,19 +1140,30 @@ impl Draw<'_> {
     fn meter_clip(&self, c: &mut Canvas) {
         let p = self.p;
         let (w, h) = (self.t.w, self.t.h);
+        let (off, on) = if p.vintage {
+            (Rgb(240, 186, 160), p.k.needle_red)
+        } else {
+            (p.k.lcd_bg.mix(p.rec, 0.15), p.rec)
+        };
         if self.name.contains("rms") {
             // Top half unlit, bottom half lit.
-            c.rect(rf(0, 0, w, h / 2), p.k.lcd_bg, 1.0);
-            c.rect(rf(0, h / 2, w, h - h / 2), p.cool, 1.0);
+            let lit = if p.vintage {
+                p.k.ink.mix(p.cool, 0.35)
+            } else {
+                p.cool
+            };
+            let unlit = if p.vintage { p.k.vu_top } else { p.k.lcd_bg };
+            c.rect(rf(0, 0, w, h / 2), unlit, 1.0);
+            c.rect(rf(0, h / 2, w, h - h / 2), lit, 1.0);
             return;
         }
         // Unlit then lit, along the long side.
         if w >= h {
-            c.rect(rf(0, 0, w / 2, h), p.k.lcd_bg.mix(p.rec, 0.15), 1.0);
-            c.rect(rf(w / 2, 0, w - w / 2, h), p.rec, 1.0);
+            c.rect(rf(0, 0, w / 2, h), off, 1.0);
+            c.rect(rf(w / 2, 0, w - w / 2, h), on, 1.0);
         } else {
-            c.rect(rf(0, 0, w, h / 2), p.k.lcd_bg.mix(p.rec, 0.15), 1.0);
-            c.rect(rf(0, h / 2, w, h - h / 2), p.rec, 1.0);
+            c.rect(rf(0, 0, w, h / 2), off, 1.0);
+            c.rect(rf(0, h / 2, w, h - h / 2), on, 1.0);
         }
     }
 
@@ -1162,6 +1262,190 @@ impl Draw<'_> {
                     0.8,
                 );
             }
+        }
+    }
+
+    /// REAPER's scrollbar atlas (204 x 238): the horizontal track on top,
+    /// three horizontal thumbs (normal, hover, pressed), three vertical
+    /// thumbs, the vertical track at the right and the arrow buttons. The
+    /// parts are drawn like the plugins' sliders: a dark inset track and a
+    /// raised thumb with a grip notch that lights in the accent. Another
+    /// shape of the atlas is repainted instead.
+    fn scrollbar(&self, c: &mut Canvas, src: Option<&Pixmap>) -> bool {
+        let p = self.p;
+        let k = &p.k;
+        if (self.t.w, self.t.h) != SCROLLBAR_SIZE {
+            return false;
+        }
+        if let Some(src) = src {
+            // The layout must have REAPER's markers where REAPER puts them.
+            if !SCROLLBAR_MARKS.iter().all(|&(x, y, w, h)| {
+                (0..w).all(|i| {
+                    (0..h).all(|j| {
+                        let px = src.pixels()[((y + j) * src.width() + x + i) as usize];
+                        is_marker(&px)
+                    })
+                })
+            }) {
+                return false;
+            }
+        }
+        let light = p.light;
+        let track = if light {
+            k.chassis_lo.mix(Rgb::BLACK, 0.08)
+        } else {
+            p.arrange.mix(Rgb::BLACK, 0.35)
+        };
+        let shade = if light { 0.10 } else { 0.35 };
+        // Horizontal track: dark inset with a shadow on top.
+        c.rect(rf(0, 0, 204, 35), track, 1.0);
+        c.gradient(rf(0, 0, 204, 12), 0.0, Rgb::BLACK.mix(track, 0.5), track);
+        c.rect(rf(0, 0, 204, 2), Rgb::BLACK, shade);
+        c.rect(
+            rf(0, 33, 204, 2),
+            Rgb::WHITE,
+            if light { 0.3 } else { 0.03 },
+        );
+        // Corner and vertical track.
+        c.rect(rf(168, 36, 36, 53), track, 1.0);
+        c.rect(rf(168, 90, 36, 148), track, 1.0);
+        c.rect(rf(168, 90, 3, 148), Rgb::BLACK, shade);
+        c.rect(
+            rf(201, 90, 3, 148),
+            Rgb::WHITE,
+            if light { 0.3 } else { 0.03 },
+        );
+        // Thumbs: normal, hover, pressed.
+        for (i, st) in State::ALL.iter().enumerate() {
+            let i = i as u32;
+            self.scroll_thumb(c, rf(3, 40 + 17 * i, 163, 11), *st, false);
+            self.scroll_thumb(c, rf(3 + 17 * i, 94, 11, 141), *st, true);
+        }
+        // Arrow buttons: up, left, right, down, plus, minus in three states.
+        c.rect(rf(111, 100, 57, 138), track, 1.0);
+        let glyphs = [
+            icons::UP,
+            icons::LEFT,
+            icons::RIGHT,
+            icons::DOWN,
+            icons::PLUS,
+            icons::MINUS,
+        ];
+        for (j, rows) in glyphs.iter().enumerate() {
+            for (i, st) in State::ALL.iter().enumerate() {
+                let cx = 121 + 17 * i as u32;
+                let cy = 129 + 20 * j as u32;
+                let r = rf(cx - 7, cy - 7, 15, 15);
+                let col = match st {
+                    State::Normal => k.label,
+                    State::Hover => k.text,
+                    State::Pressed => k.accent,
+                };
+                if *st != State::Normal {
+                    c.rrect(r, 3.0, if light { Rgb::WHITE } else { k.chassis_hi }, 0.25);
+                }
+                parts::bitmap(c, r, 1.0, col, 1.0, rows);
+            }
+        }
+        // Two small dividers REAPER cuts from the top of this part.
+        c.rect(rf(161, 105, 2, 9), k.label, 0.8);
+        c.rect(rf(144, 115, 9, 2), k.label, 0.8);
+        // REAPER's markers.
+        for &(x, y, w, h) in SCROLLBAR_MARKS {
+            c.rect(rf(x, y, w, h), Rgb(255, 0, 255), 1.0);
+        }
+        true
+    }
+
+    /// A scrollbar thumb: a raised pill with a grip notch in the middle
+    /// (the part REAPER does not stretch).
+    fn scroll_thumb(&self, c: &mut Canvas, r: R, st: State, vertical: bool) {
+        let p = self.p;
+        let k = &p.k;
+        let rad = r.w.min(r.h) * 0.5;
+        let (mut top, mut bottom) = if p.light {
+            (
+                k.chassis_hi.mix(Rgb::WHITE, 0.3),
+                k.chassis.mix(Rgb::BLACK, 0.06),
+            )
+        } else {
+            (
+                k.chassis_hi.mix(Rgb::WHITE, 0.10),
+                k.chassis.mix(Rgb::WHITE, 0.02),
+            )
+        };
+        match st {
+            State::Hover => {
+                top = top.mix(Rgb::WHITE, 0.10);
+                bottom = bottom.mix(k.accent, 0.12);
+            }
+            State::Pressed => {
+                top = top.mix(k.accent, 0.45);
+                bottom = bottom.mix(k.accent, 0.35);
+            }
+            State::Normal => {}
+        }
+        c.rrect(
+            r.grow(0.5),
+            rad + 0.5,
+            Rgb::BLACK,
+            if p.light { 0.35 } else { 0.7 },
+        );
+        if vertical {
+            // Lit from the left: a flat body with a light and a dark edge.
+            c.rrect(r, rad, top.mix(bottom, 0.5), 1.0);
+            c.rect(
+                R::new(r.right() - 2.0, r.y + rad, 1.0, r.h - 2.0 * rad),
+                Rgb::BLACK,
+                0.25,
+            );
+        } else {
+            c.gradient(r, rad, top, bottom);
+        }
+        // Highlight edge.
+        if vertical {
+            c.rect(
+                R::new(r.x + 1.0, r.y + rad, 1.0, r.h - 2.0 * rad),
+                Rgb::WHITE,
+                if p.light { 0.5 } else { 0.10 },
+            );
+        } else {
+            c.rect(
+                R::new(r.x + rad, r.y + 1.0, r.w - 2.0 * rad, 1.0),
+                Rgb::WHITE,
+                if p.light { 0.5 } else { 0.12 },
+            );
+        }
+        if st == State::Hover {
+            c.rrect_stroke(r, rad, k.accent, 0.55, 1.0);
+        }
+        // The grip notch, in the two pixels REAPER keeps unstretched.
+        let notch = if st == State::Pressed {
+            k.accent.mix(Rgb::WHITE, 0.3)
+        } else {
+            Rgb::BLACK
+        };
+        let na = if st == State::Pressed {
+            1.0
+        } else if p.light {
+            0.35
+        } else {
+            0.6
+        };
+        if vertical {
+            c.rect(R::new(r.x + 2.0, 164.0, r.w - 4.0, 1.0), notch, na);
+            c.rect(
+                R::new(r.x + 2.0, 165.0, r.w - 4.0, 1.0),
+                Rgb::WHITE,
+                if p.light { 0.6 } else { 0.12 },
+            );
+        } else {
+            c.rect(R::new(83.0, r.y + 2.0, 1.0, r.h - 4.0), notch, na);
+            c.rect(
+                R::new(84.0, r.y + 2.0, 1.0, r.h - 4.0),
+                Rgb::WHITE,
+                if p.light { 0.6 } else { 0.12 },
+            );
         }
     }
 
