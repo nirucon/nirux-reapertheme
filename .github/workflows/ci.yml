@@ -25,8 +25,9 @@ jobs:
         run: |
           target/release/nirux-reapertheme build --theme all --layout nirux --out "$RUNNER_TEMP/themes"
           ls -l "$RUNNER_TEMP/themes"
-          test "$(ls "$RUNNER_TEMP"/themes/*.ReaperThemeZip | wc -l)" = 8
+          test "$(ls "$RUNNER_TEMP"/themes/*.ReaperThemeZip | wc -l)" = 12
           test -f "$RUNNER_TEMP/themes/NIRUX Vintage (Noir).ReaperThemeZip"
+          test -f "$RUNNER_TEMP/themes/NIRUX Studio (Carl Larsson).ReaperThemeZip"
       - name: Install into a temporary home
         run: |
           T=$(mktemp -d)
@@ -40,6 +41,8 @@ jobs:
           C="$T/.config/REAPER"
           test -f "$C/ColorThemes/NIRUX.ReaperThemeZip"
           test -f "$C/ColorThemes/NIRUX Vintage.ReaperThemeZip"
+          test -f "$C/ColorThemes/NIRUX Studio.ReaperThemeZip"
+          test -f "$C/Scripts/NIRUX/NIRUX - Load NIRUX Studio theme.lua"
           test -f "$C/Effects/NIRUX/niruvu.jsfx"
           test -f "$C/Scripts/NIRUX/NIRUX - Toggle NIRUVU on selected tracks.lua"
           head -1 "$C/libSwell-user.colortheme" | grep -q 'made by nirux-reapertheme'
@@ -50,6 +53,8 @@ jobs:
           HOME="$T" XDG_CONFIG_HOME="$T/.config" bash ./uninstall.sh
           test ! -e "$C/ColorThemes/NIRUX.ReaperThemeZip"
           test ! -e "$C/ColorThemes/NIRUX Vintage.ReaperThemeZip"
+          test ! -e "$C/ColorThemes/NIRUX Studio.ReaperThemeZip"
+          test ! -e "$C/Scripts/NIRUX/NIRUX - Load NIRUX Studio theme.lua"
           test ! -e "$C/Effects/NIRUX/niruvu.jsfx"
           test "$(cat "$C/libSwell-user.colortheme")" = 'menu_bg #123456'
           test ! -e "$C/libSwell-user.colortheme.nirux-reapertheme.bak"
