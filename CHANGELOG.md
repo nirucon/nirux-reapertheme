@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.2.1 (2026-11-30)
+
+- The grid now makes the start of each bar the strongest line, then the
+  beats, then the lines in between. REAPER's keys are col_gridlines2 for
+  the measure, col_gridlines3 for the beat and col_gridlines for in
+  between; the theme had them the other way round, so the off-beat lines
+  stood out more than the bar lines. The MIDI editor grid is fixed the same
+  way. A test keeps the order.
+
 ## 0.2.0 (2026-11-29)
 
 - Two versions of the theme, both built by `install` and by the NIRUX

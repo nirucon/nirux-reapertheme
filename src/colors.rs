@@ -238,9 +238,11 @@ pub fn color_of(key: &str, p: &Pal) -> Option<Rgb> {
                 Rgb(236, 232, 224)
             }
         }
-        "col_gridlines" => p.grid_bar,
-        "col_gridlines2" => p.grid,
-        "col_gridlines3" => p.grid.mix(p.arrange, 0.5),
+        // REAPER: gridlines2 starts a measure, gridlines3 a beat, and
+        // gridlines is in between beats.
+        "col_gridlines2" => p.grid_bar,
+        "col_gridlines3" => p.grid,
+        "col_gridlines" => p.grid.mix(p.arrange, 0.5),
         "guideline_color" => p.cool,
         // Markers and regions.
         "marker" => k.accent,
@@ -295,9 +297,10 @@ pub fn color_of(key: &str, p: &Pal) -> Option<Rgb> {
         // The MIDI editor.
         "midi_rulerbg" | "midi_leftbg" => darker(p.window, if p.light { 0.04 } else { 0.15 }),
         "midi_rulerfg" => k.text,
-        "midi_grid1" => p.grid_bar,
-        "midi_grid2" => p.grid,
-        "midi_grid3" => p.grid.mix(p.arrange, 0.4),
+        // The same order in the MIDI editor: 2 measure, 3 beat, 1 between.
+        "midi_grid2" => p.grid_bar,
+        "midi_grid3" => p.grid,
+        "midi_grid1" => p.grid.mix(p.arrange, 0.4),
         "midi_trackbg1" => p.arrange,
         "midi_trackbg2" => p.lane_b.mix(Rgb::BLACK, if p.light { 0.05 } else { 0.12 }),
         "midi_trackbg_outer1" => darker(p.arrange, 0.2),
@@ -401,16 +404,16 @@ pub fn color_of(key: &str, p: &Pal) -> Option<Rgb> {
 /// The draw mode of a key, when the theme changes REAPER's.
 pub fn mode_of(key: &str, p: &Pal) -> Option<i64> {
     Some(match key {
-        "col_gridlines1dm" => mode(0, if p.light { 0.55 } else { 0.70 }),
-        "col_gridlines2dm" => mode(0, if p.light { 0.45 } else { 0.55 }),
-        "col_gridlines3dm" => mode(0, 0.3),
+        "col_gridlines2dm" => mode(0, if p.light { 0.55 } else { 0.70 }),
+        "col_gridlines3dm" => mode(0, if p.light { 0.45 } else { 0.55 }),
+        "col_gridlines1dm" => mode(0, 0.3),
         "playcursor_drawmode" => mode(0, 0.8),
         "areasel_drawmode" => mode(1, 0.12),
         "marquee_drawmode" => mode(0, 0.25),
         "timesel_drawmode" => mode(0, if p.light { 0.16 } else { 0.11 }),
-        "midi_griddm1" => mode(0, 0.55),
-        "midi_griddm2" => mode(0, 0.4),
-        "midi_griddm3" => mode(0, 0.22),
+        "midi_griddm2" => mode(0, 0.55),
+        "midi_griddm3" => mode(0, 0.4),
+        "midi_griddm1" => mode(0, 0.22),
         _ => return None,
     })
 }
@@ -467,5 +470,24 @@ mod tests {
         assert_eq!(bgr(Rgb(0x46, 0xb9, 0xfe)), 0xfeb946);
         assert_eq!(mode(0, 0.75), 0x2c000);
         assert_eq!(mode(1, 0.0), 0x20001);
+    }
+}
+
+#[cfg(test)]
+mod grid_order {
+    // REAPER's key order (from its own colour table): gridlines2 starts a
+    // measure, gridlines3 a beat, gridlines is in between. The measure must
+    // be the strongest line, so the start of a bar is clear.
+    #[test]
+    fn measure_lines_are_strongest() {
+        for (name, _) in crate::palette::THEMES {
+            let p =
+                crate::palette::Pal::resolve(&crate::palette::Choice::Named((*name).to_string()));
+            let a = |k: &str| (super::mode_of(k, &p).unwrap() >> 8) & 0xFFFF;
+            assert!(a("col_gridlines2dm") > a("col_gridlines3dm"));
+            assert!(a("col_gridlines3dm") > a("col_gridlines1dm"));
+            assert!(a("midi_griddm2") > a("midi_griddm3"));
+            assert!(a("midi_griddm3") > a("midi_griddm1"));
+        }
     }
 }
