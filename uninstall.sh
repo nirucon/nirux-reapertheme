@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Remove the nirux-reapertheme command and what it put into REAPER
-# (~/.config/REAPER and ~/.local/opt/reaper): the NIRUX and NIRUX Vintage
-# themes, the NIRUVU meter, the NIRUX scripts and the NIRUX colours of
+# (~/.config/REAPER and ~/.local/opt/reaper): the NIRUX, NIRUX Vintage and
+# NIRUX Studio themes, the NIRUVU meter, the NIRUX scripts and the NIRUX colours of
 # menus and dialogs (libSwell-user.colortheme; a file of your own that
 # install backed up is put back).
 #
@@ -20,10 +20,12 @@ MARK="; made by nirux-reapertheme"
 for r in "$CONFIG/REAPER" "$HOME/.local/opt/reaper"; do
   [[ -d "$r" ]] || continue
   for f in "$r/ColorThemes/NIRUX.ReaperThemeZip" "$r/ColorThemes/NIRUX ("*").ReaperThemeZip" \
-           "$r/ColorThemes/NIRUX Vintage.ReaperThemeZip" "$r/ColorThemes/NIRUX Vintage ("*").ReaperThemeZip"; do
+           "$r/ColorThemes/NIRUX Vintage.ReaperThemeZip" "$r/ColorThemes/NIRUX Vintage ("*").ReaperThemeZip" \
+           "$r/ColorThemes/NIRUX Studio.ReaperThemeZip" "$r/ColorThemes/NIRUX Studio ("*").ReaperThemeZip"; do
     [[ -f "$f" ]] && rm -f "$f"
   done
   for s in "NIRUX - Load NIRUX theme.lua" "NIRUX - Load NIRUX Vintage theme.lua" \
+           "NIRUX - Load NIRUX Studio theme.lua" \
            "NIRUX - Toggle NIRUVU on selected tracks.lua" "NIRUX - Add NIRUVU to all tracks.lua" \
            "NIRUX - Remove NIRUVU from all tracks.lua"; do
     rm -f "$r/Scripts/NIRUX/$s"

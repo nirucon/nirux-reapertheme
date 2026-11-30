@@ -4,6 +4,8 @@
 pub mod icons;
 pub mod parts;
 pub mod remap;
+pub mod studio;
+pub mod vicons;
 
 use crate::palette::Pal;
 use crate::template::Template;
@@ -144,7 +146,7 @@ pub fn render(
         let drawn = d.draw(&mut c, kind, src, sibling);
         if !drawn {
             if let Some(src) = src {
-                let pix = if kind == Kind::Toolbar {
+                let pix = if kind == Kind::Toolbar && !p.studio {
                     (2.0 * s).round() as u32
                 } else {
                     1
@@ -625,6 +627,11 @@ impl Draw<'_> {
         sibling: &dyn Fn(&str) -> Option<(u32, u32)>,
     ) -> bool {
         let p = self.p;
+        if p.studio {
+            if let Some(done) = self.studio(c, kind, src, sibling) {
+                return done;
+            }
+        }
         match kind {
             Kind::Overlay => {
                 let base = self.name.trim_end_matches("_ol");
@@ -655,7 +662,11 @@ impl Draw<'_> {
                     self.button_strip(c, &f);
                     true
                 } else {
-                    self.background(c);
+                    if p.studio {
+                        self.studio_background(c);
+                    } else {
+                        self.background(c);
+                    }
                     true
                 }
             }
@@ -787,6 +798,12 @@ impl Draw<'_> {
 
     fn three_states(&self) -> bool {
         let (_, _, w, h) = self.t.content();
+        if self.p.studio {
+            // REAPER cuts every button picture into three states side by
+            // side (a third of the width each, rounded down), whatever
+            // the width.
+            return w >= 3 && w as f32 >= 1.5 * h as f32;
+        }
         (w % 3 == 0 && w / 3 >= h / 3) || (self.dropdown() && w >= 3 * h)
     }
 
@@ -834,6 +851,10 @@ impl Draw<'_> {
     }
 
     fn button(&self, c: &mut Canvas, r: R, st: State, f: &Face) {
+        if self.p.studio {
+            self.studio_button(c, r, st, f);
+            return;
+        }
         let p = self.p;
         let s = self.s;
         let round = self.name.starts_with("transport_");
@@ -994,6 +1015,10 @@ impl Draw<'_> {
     }
 
     fn toolbar(&self, c: &mut Canvas) {
+        if self.p.studio {
+            self.studio_toolbar(c);
+            return;
+        }
         let p = self.p;
         let (x, y, w, h) = self.t.content();
         let lit = if self.name.ends_with("_on") {

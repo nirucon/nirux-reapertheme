@@ -22,9 +22,10 @@ Options:
   --theme T      current (the NIRUX theme of this computer, the default),
                  noir, nord, satie, carl-larsson (or another NIRUX theme);
                  build also takes all
-  --variant V    standard (the plugins' amber meters), vintage (the track
-                 and mixer meters as backlit VU faces) or all (the default
-                 for build and install; apply takes standard by default)
+  --variant V    standard (the plugins' look and amber meters), vintage
+                 (the track and mixer meters as backlit VU faces), studio
+                 (flat, matte and modern) or all (the default for build
+                 and install; apply takes standard by default)
   --layout L     auto (the default): the layout of an installed Reapertips
                  theme when there is one, else the NIRUX layout;
                  reapertips; nirux
@@ -35,8 +36,9 @@ Options:
   --apply        also make it REAPER's theme (only while REAPER is closed)
   --quiet        print only errors
 
-install puts NIRUX.ReaperThemeZip and NIRUX Vintage.ReaperThemeZip
-(--theme current; NIRUX (Noir).ReaperThemeZip and so on for a named theme)
+install puts NIRUX.ReaperThemeZip, NIRUX Vintage.ReaperThemeZip and
+NIRUX Studio.ReaperThemeZip (--theme current; NIRUX (Noir).ReaperThemeZip
+and so on for a named theme)
 into ColorThemes, the NIRUVU needle VU meter into Effects/NIRUX, the NIRUX
 scripts into Scripts/NIRUX and the colours of menus and dialogs into
 libSwell-user.colortheme (a file of your own is backed up first). Other
@@ -270,7 +272,7 @@ fn cmd_install(a: &Args) -> Result<(), String> {
 fn cmd_apply(a: &Args) -> Result<(), String> {
     let v = variants(a, "standard");
     if v.len() != 1 {
-        return Err("apply takes one variant: standard or vintage".into());
+        return Err("apply takes one variant: standard, vintage or studio".into());
     }
     let p = v[0].apply(&Pal::resolve(&Choice::parse(&a.theme)?));
     let (name, _) = generate::names(&p);

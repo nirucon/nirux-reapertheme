@@ -82,6 +82,20 @@ pub struct Pal {
     pub cool: Rgb,
     /// The Vintage variant: track and mixer meters as backlit VU faces.
     pub vintage: bool,
+    /// The Studio variant: flat, matte and modern (see `studio`).
+    pub studio: bool,
+}
+
+/// The fixed signal colours of NIRUX Studio: the meter gradient from
+/// green through yellow to red, and the mute, solo and play states. They
+/// are the same in every NIRUX theme, so a level or a state always reads
+/// the same; the theme's accent is everything else.
+pub mod signal {
+    use niruaudio::gui::theme::Rgb;
+    pub const GREEN: Rgb = Rgb(84, 194, 124);
+    pub const YELLOW: Rgb = Rgb(236, 198, 74);
+    pub const ORANGE: Rgb = Rgb(238, 140, 62);
+    pub const RED: Rgb = Rgb(232, 76, 64);
 }
 
 fn lift(c: Rgb, light: bool, t: f32) -> Rgb {
@@ -180,12 +194,53 @@ impl Pal {
             mute: k.warn,
             cool,
             vintage: false,
+            studio: false,
         }
     }
 
     /// The same palette for the Vintage variant.
     pub fn vintage(mut self) -> Pal {
         self.vintage = true;
+        self
+    }
+
+    /// The same theme for NIRUX Studio: flat tonal layers instead of the
+    /// brushed chassis. The window is the deepest layer around the views,
+    /// the track and mixer panels one step up, the arrange view a calm
+    /// field between them; text, accent and every derived colour follow
+    /// the NIRUX theme as in the other variants.
+    pub fn studio(mut self) -> Pal {
+        use signal::*;
+        let k = self.k;
+        let bg = self.theme.background;
+        let light = self.light;
+        self.studio = true;
+        if light {
+            self.window = bg.mix(Rgb::BLACK, 0.06);
+            self.tcp = bg.mix(Rgb::WHITE, 0.30);
+            self.arrange = bg.mix(Rgb::WHITE, 0.62);
+            self.lane_b = self.arrange.mix(Rgb::BLACK, 0.022);
+            self.item = bg.mix(Rgb::BLACK, 0.10);
+            self.edit_bg = bg.mix(Rgb::WHITE, 0.75);
+        } else {
+            self.window = k.chassis.mix(Rgb::BLACK, 0.30);
+            self.tcp = k.chassis.mix(Rgb::WHITE, 0.035);
+            self.arrange = k.chassis.mix(Rgb::BLACK, 0.40);
+            self.lane_b = self.arrange.mix(Rgb::WHITE, 0.018);
+            self.item = k.chassis.mix(Rgb::WHITE, 0.11);
+            self.edit_bg = k.chassis.mix(Rgb::BLACK, 0.45);
+        }
+        self.lane_a = self.arrange;
+        self.lane_sel = self.lane_a.mix(k.accent, if light { 0.09 } else { 0.06 });
+        self.grid = lift(self.arrange, light, if light { 0.11 } else { 0.10 });
+        self.grid_bar = lift(self.arrange, light, if light { 0.24 } else { 0.22 });
+        self.tcp_sel = self.tcp.mix(k.accent, if light { 0.09 } else { 0.06 });
+        self.mcp = self.tcp;
+        self.mcp_sel = self.tcp_sel;
+        self.item_sel = self.item.mix(k.accent, if light { 0.24 } else { 0.20 });
+        self.rec = RED;
+        self.solo = YELLOW;
+        self.mute = ORANGE;
         self
     }
 

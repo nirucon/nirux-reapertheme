@@ -35,26 +35,29 @@ impl Layout {
     }
 }
 
-/// The two versions of the theme.
+/// The versions of the theme.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Variant {
-    /// The plugins' amber LED meters.
+    /// The plugins' look with their amber LED meters.
     Standard,
     /// The same theme with the track and mixer meters as backlit VU faces.
     Vintage,
+    /// NIRUX Studio: flat, matte and modern, in the NIRUX colours.
+    Studio,
 }
 
 impl Variant {
-    pub const ALL: [Variant; 2] = [Variant::Standard, Variant::Vintage];
+    pub const ALL: [Variant; 3] = [Variant::Standard, Variant::Vintage, Variant::Studio];
 
-    /// "standard", "vintage" or "all".
+    /// "standard", "vintage", "studio" or "all".
     pub fn parse(s: &str) -> Result<Vec<Variant>, String> {
         match s {
-            "standard" | "modern" => Ok(vec![Variant::Standard]),
+            "standard" => Ok(vec![Variant::Standard]),
             "vintage" => Ok(vec![Variant::Vintage]),
-            "all" | "both" => Ok(Variant::ALL.to_vec()),
+            "studio" => Ok(vec![Variant::Studio]),
+            "all" => Ok(Variant::ALL.to_vec()),
             _ => Err(format!(
-                "unknown variant {s:?}; use standard, vintage or all"
+                "unknown variant {s:?}; use standard, vintage, studio or all"
             )),
         }
     }
@@ -63,6 +66,28 @@ impl Variant {
         match self {
             Variant::Standard => "standard",
             Variant::Vintage => "vintage",
+            Variant::Studio => "studio",
+        }
+    }
+
+    /// The variant a palette was made for.
+    pub fn of(p: &Pal) -> Variant {
+        if p.studio {
+            Variant::Studio
+        } else if p.vintage {
+            Variant::Vintage
+        } else {
+            Variant::Standard
+        }
+    }
+
+    /// The theme name without the NIRUX theme: "NIRUX", "NIRUX Vintage",
+    /// "NIRUX Studio".
+    pub fn theme_name(self) -> &'static str {
+        match self {
+            Variant::Standard => "NIRUX",
+            Variant::Vintage => "NIRUX Vintage",
+            Variant::Studio => "NIRUX Studio",
         }
     }
 
@@ -71,6 +96,7 @@ impl Variant {
         match self {
             Variant::Standard => p.clone(),
             Variant::Vintage => p.clone().vintage(),
+            Variant::Studio => p.clone().studio(),
         }
     }
 }
@@ -98,13 +124,11 @@ impl Theme {
 }
 
 /// The theme's name and folder for a palette: "NIRUX", "NIRUX Vintage",
-/// "NIRUX (Noir)", "NIRUX Vintage (Noir)".
+/// "NIRUX Studio", "NIRUX (Noir)", "NIRUX Studio (Noir)".
 pub fn names(p: &Pal) -> (String, String) {
-    let (name, folder) = if p.vintage {
-        ("NIRUX Vintage", "NIRUX_Vintage")
-    } else {
-        ("NIRUX", "NIRUX")
-    };
+    let name = Variant::of(p).theme_name();
+    let folder = name.replace(' ', "_");
+    let folder = folder.as_str();
     if p.slug == "current" {
         (name.into(), folder.into())
     } else {
@@ -131,6 +155,39 @@ fn vintage_scale(p: &Pal, lit: bool, alpha: u32) -> String {
 /// Only plain 8-number lists that show text (alpha above 0) and are grey
 /// are changed; red record-arm colours and hidden scales stay.
 pub fn vintage_meters(text: &str, p: &Pal) -> String {
+    recolor_scales(text, grey, |lit, a| vintage_scale(p, lit, a.max(150)))
+}
+
+/// A grey colour list (the plain scale colours of a layout).
+fn grey(n: &[u32]) -> bool {
+    n[0].abs_diff(n[1]) < 12 && n[1].abs_diff(n[2]) < 12
+}
+
+/// The meter scale colours for NIRUX Studio: REAPER draws the unlit part
+/// of its gradient meters dark in every theme, so the scale over it is a
+/// light grey (a light theme's dark label would vanish there); over the
+/// lit part it stays dark.
+pub fn studio_meters(text: &str, p: &Pal) -> String {
+    // Every visible scale colour but the record arm red.
+    let rec = [p.rec.0 as u32, p.rec.1 as u32, p.rec.2 as u32];
+    let plain = move |n: &[u32]| n[..3] != rec;
+    recolor_scales(text, plain, |lit, a| {
+        if lit {
+            format!("0 0 0 {a} 0 0 0 0")
+        } else {
+            format!("222 222 218 {} 0 0 0 0", a.max(150))
+        }
+    })
+}
+
+/// Change the colour lists of the meter scale lines that `pick` chooses
+/// with `f(lit, alpha)`. Only plain 8-number lists that show text (alpha
+/// above 0) are looked at; hidden scales stay.
+fn recolor_scales(
+    text: &str,
+    pick: impl Fn(&[u32]) -> bool,
+    f: impl Fn(bool, u32) -> String,
+) -> String {
     let mut out = String::with_capacity(text.len());
     for line in text.split_inclusive('\n') {
         let code = line.split(';').next().unwrap_or("");
@@ -149,13 +206,12 @@ pub fn vintage_meters(text: &str, p: &Pal) -> String {
             };
             let inner = &rest[i + 1..i + j];
             let nums: Option<Vec<u32>> = inner.split_whitespace().map(|v| v.parse().ok()).collect();
-            let grey = nums.as_ref().is_some_and(|n| {
-                n.len() == 8 && n[3] > 0 && n[0].abs_diff(n[1]) < 12 && n[1].abs_diff(n[2]) < 12
-            });
+            let chosen = nums
+                .as_ref()
+                .is_some_and(|n| n.len() == 8 && n[3] > 0 && pick(n));
             new.push('[');
-            if grey {
-                let a = nums.unwrap()[3].max(150);
-                new.push_str(&vintage_scale(p, lit, a));
+            if chosen {
+                new.push_str(&f(lit, nums.unwrap()[3]));
             } else {
                 new.push_str(inner);
             }
@@ -181,21 +237,41 @@ pub fn rtconfig(p: &Pal) -> String {
     let text = rtconfig_tokens(p);
     if p.vintage {
         vintage_meters(&text, p)
+    } else if p.studio {
+        studio_layout(&text, p)
     } else {
         text
     }
 }
 
+/// NIRUX Studio's changes to a layout: the same placement, a fine one
+/// pixel peak line on the track and mixer meters, and meter scales that
+/// read over REAPER's gradient meters.
+pub fn studio_layout(text: &str, p: &Pal) -> String {
+    studio_meters(
+        &text
+            .replace("\ntcp_vupeakwidth 2\n", "\ntcp_vupeakwidth 1\n")
+            .replace("\nmcp_vupeakheight 2\n", "\nmcp_vupeakheight 1\n"),
+        p,
+    )
+}
+
 fn rtconfig_tokens(p: &Pal) -> String {
     let k = &p.k;
     let seltext = if p.light { Rgb(20, 18, 16) } else { Rgb::WHITE };
+    // Studio has no LCD: its read-outs are plain text on a flat field.
+    let (lcd_on, lcd_bg) = if p.studio {
+        (k.text, p.edit_bg)
+    } else {
+        (k.lcd_on, k.lcd_bg)
+    };
     RTCONFIG
         .replace("{ACCENT}", &rgb3(k.accent))
         .replace("{LABEL}", &rgb3(k.label))
         .replace("{TEXT}", &rgb3(k.text))
         .replace("{SELTEXT}", &rgb3(seltext))
-        .replace("{LCDON}", &rgb3(k.lcd_on))
-        .replace("{LCDBG}", &rgb3(k.lcd_bg))
+        .replace("{LCDON}", &rgb3(lcd_on))
+        .replace("{LCDBG}", &rgb3(lcd_bg))
         .replace("{REC}", &rgb3(p.rec))
         .replace("{COOL}", &rgb3(p.cool))
         .replace("{VALUE}", &rgb3(k.label.mix(k.text, 0.3)))
@@ -238,7 +314,7 @@ fn info(p: &Pal, layout: &str) -> Vec<u8> {
         env!("CARGO_PKG_VERSION"),
         env!("CARGO_PKG_VERSION"),
         p.label,
-        if p.vintage { "vintage" } else { "standard" },
+        Variant::of(p).slug(),
         p.source
     )
     .into_bytes()
@@ -246,6 +322,16 @@ fn info(p: &Pal, layout: &str) -> Vec<u8> {
 
 fn encode(pm: &tiny_skia::Pixmap) -> Vec<u8> {
     pm.encode_png().expect("png encoding")
+}
+
+/// The fallback image list for a palette: NIRUX Studio keeps the track
+/// colour stripe unstretched and leaves the meters to REAPER.
+pub fn fallback_templates_for(p: &Pal) -> Vec<Template> {
+    let mut list = fallback_templates();
+    if p.studio {
+        draw::studio::adapt_templates(&mut list);
+    }
+    list
 }
 
 /// The fallback image list, without what REAPER draws better itself.
@@ -304,7 +390,7 @@ fn draw_all(
 /// The theme with the NIRUX layout.
 pub fn build_nirux(p: &Pal) -> Theme {
     let (name, folder) = names(p);
-    let list = fallback_templates();
+    let list = fallback_templates_for(p);
     let mut files = vec![(
         format!("{name}.ReaperTheme"),
         format!(
@@ -345,6 +431,9 @@ pub fn build_local(p: &Pal, src: &Source) -> Result<Theme, String> {
         });
         pictures.insert(path.clone(), pm);
     }
+    if p.studio {
+        list.retain(|t| !draw::studio::skips(&t.name()));
+    }
     // The source's colour keys REAPER 7 does not list keep a mapped value.
     let known: std::collections::HashSet<String> =
         colors::keys().into_iter().map(|k| k.name).collect();
@@ -372,6 +461,8 @@ pub fn build_local(p: &Pal, src: &Source) -> Result<Theme, String> {
             let text = local::recolor_rtconfig(&src.rtconfig, p);
             if p.vintage {
                 vintage_meters(&text, p)
+            } else if p.studio {
+                studio_layout(&text, p)
             } else {
                 text
             }
@@ -423,8 +514,41 @@ mod tests {
     #[test]
     fn variants_parse() {
         assert_eq!(Variant::parse("all").unwrap(), Variant::ALL.to_vec());
+        assert_eq!(Variant::ALL.len(), 3);
         assert_eq!(Variant::parse("vintage").unwrap(), vec![Variant::Vintage]);
+        assert_eq!(Variant::parse("studio").unwrap(), vec![Variant::Studio]);
         assert!(Variant::parse("retro").is_err());
+        for v in Variant::ALL {
+            let p = v.apply(&Pal::resolve(&Choice::Named("niru-noir".into())));
+            assert_eq!(Variant::of(&p), v);
+        }
+    }
+
+    #[test]
+    fn studio_names_and_layout() {
+        let p = Variant::Studio.apply(&Pal::resolve(&Choice::Named("niru-nord".into())));
+        assert_eq!(names(&p).0, "NIRUX Studio (Nord)");
+        assert_eq!(names(&p).1, "NIRUX_Studio_nord");
+        let c = Variant::Studio.apply(&Pal::resolve(&Choice::Current));
+        assert_eq!(names(&c), ("NIRUX Studio".into(), "NIRUX_Studio".into()));
+        let r = rtconfig(&p);
+        for line in r.lines().filter(|l| !l.trim_start().starts_with(';')) {
+            assert!(!line.contains('{') || line.contains("{0}"), "{line}");
+        }
+        // The unlit meter scale is light (over REAPER's dark unlit
+        // gradient) in a light theme too; record arm red stays.
+        let light =
+            Variant::Studio.apply(&Pal::resolve(&Choice::Named("niru-carl-larsson".into())));
+        let r = rtconfig(&light);
+        let unlit = r
+            .lines()
+            .find(|l| l.contains("mcp.meter.scale.color.unlit.top"))
+            .unwrap();
+        assert!(unlit.contains("[222 222 218 "), "{unlit}");
+        assert!(unlit.contains(&format!(
+            "[{} {} {} 255",
+            light.rec.0, light.rec.1, light.rec.2
+        )));
     }
 
     #[test]

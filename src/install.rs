@@ -99,8 +99,9 @@ pub fn install_theme(resource: &Path, file_name: &str, data: &[u8]) -> std::io::
 
 static LOAD_SCRIPT: &str = include_str!("../assets/nirux_load_theme.lua");
 
-/// The loader scripts by theme name ("NIRUX", "NIRUX Vintage").
-pub const LOADERS: &[&str] = &["NIRUX", "NIRUX Vintage"];
+/// The loader scripts by theme name ("NIRUX", "NIRUX Vintage",
+/// "NIRUX Studio").
+pub const LOADERS: &[&str] = &["NIRUX", "NIRUX Vintage", "NIRUX Studio"];
 
 /// The path of the loader script for a theme name.
 pub fn loader_path(resource: &Path, name: &str) -> PathBuf {

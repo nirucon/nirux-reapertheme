@@ -71,9 +71,80 @@ fn hue(i: usize, n: usize, sat: f32, val: f32) -> Rgb {
     Rgb(f(r), f(g), f(b))
 }
 
+/// NIRUX Studio's own colours where it differs from the other variants:
+/// flat chrome, the smooth green to red meters, the track colour stripe.
+fn studio_color(key: &str, p: &Pal) -> Option<Rgb> {
+    use crate::draw::studio::{meter_bg, tones};
+    use crate::palette::signal::*;
+    let k = &p.k;
+    let t = tones(p);
+    let darker = |c: Rgb, a: f32| c.mix(Rgb::BLACK, a);
+    let ruler = if p.light {
+        p.window.mix(Rgb::WHITE, 0.25)
+    } else {
+        p.window.mix(Rgb::WHITE, 0.02)
+    };
+    Some(match key {
+        // Meters: REAPER's own smooth gradient, solid (not interlaced).
+        "col_vudoint" => Rgb::BLACK,
+        "col_vubot" => GREEN,
+        "col_vumid" => YELLOW,
+        "col_vutop" => RED,
+        "col_vuclip" => RED,
+        "col_vuintcol" => meter_bg(p),
+        "col_vuind1" => k.label,
+        "col_vuind2" => GREEN,
+        "col_vuind3" => YELLOW,
+        "col_vuind4" => RED,
+        "vu_gr_bgcol" => meter_bg(p),
+        "vu_gr_fgcol" => k.accent,
+        // Under the opaque panels only the stripe shows: the accent for a
+        // selected track without a colour, a quiet tone otherwise.
+        "col_seltrack" => k.accent,
+        "col_seltrack2" => t.panel.mix(t.text, if p.light { 0.22 } else { 0.16 }),
+        // Flat chrome.
+        "col_main_3dhl" | "io_3dhl" => p.window.mix(Rgb::WHITE, if p.light { 0.2 } else { 0.04 }),
+        "col_main_3dsh" | "io_3dsh" => darker(p.window, if p.light { 0.12 } else { 0.3 }),
+        "col_main_editbk" | "col_transport_editbk" => p.edit_bg,
+        "col_trans_bg" => p.window,
+        "col_trans_fg" => k.text,
+        "col_buttonbg" => t.raised,
+        "col_toolbar_text" => k.label.mix(k.text, 0.4),
+        "col_toolbar_text_on" => k.accent,
+        "col_toolbar_frame" => p.window,
+        "col_tracklistbg" => p.window,
+        "col_tl_bg" => ruler,
+        "col_tl_bgsel" => k.accent,
+        "marker_lane_bg" | "region_lane_bg" | "ts_lane_bg" => ruler,
+        "docker_bg" => p.window,
+        "docker_unselface" => p.window,
+        "docker_selface" => t.raised,
+        "docker_shadow" => darker(p.window, 0.3),
+        // Mixer lists.
+        "mcp_sends_muted" | "mcp_fx_bypassed" | "mcp_fxparm_bypassed" => k.label.mix(RED, 0.35),
+        "mcp_fx_offlined" | "mcp_fxparm_offlined" => RED,
+        // The MIDI editor: the same piano as the pictures.
+        "midi_pkey1" => Rgb(238, 236, 232).mix(p.theme.foreground, 0.04),
+        "midi_pkey2" => Rgb(38, 39, 42).mix(p.theme.background, 0.2),
+        "midi_pkey3" => k.accent,
+        "midi_rulerbg" | "midi_leftbg" => ruler,
+        "midi_ccbut" => t.raised,
+        "midi_endpt" => RED,
+        "wiring_recbg" => RED.mix(k.chassis, 0.6),
+        "wiring_recitem" | "wiring_recinputwire" | "wiring_recinput" => RED,
+        "wiring_pin_disconnected" | "linkedlane_unsynced" | "pinned_track_gap_unreachable" => RED,
+        _ => return None,
+    })
+}
+
 /// The colour of a key from the palette, or None for a key the palette
 /// does not decide (the caller keeps or maps the old value).
 pub fn color_of(key: &str, p: &Pal) -> Option<Rgb> {
+    if p.studio {
+        if let Some(c) = studio_color(key, p) {
+            return Some(c);
+        }
+    }
     let k = &p.k;
     let darker = |c: Rgb, t: f32| c.mix(Rgb::BLACK, t);
     let toward_text = |c: Rgb, t: f32| c.mix(k.text, t);
@@ -480,14 +551,46 @@ mod grid_order {
     // be the strongest line, so the start of a bar is clear.
     #[test]
     fn measure_lines_are_strongest() {
+        use crate::generate::Variant;
         for (name, _) in crate::palette::THEMES {
-            let p =
-                crate::palette::Pal::resolve(&crate::palette::Choice::Named((*name).to_string()));
-            let a = |k: &str| (super::mode_of(k, &p).unwrap() >> 8) & 0xFFFF;
-            assert!(a("col_gridlines2dm") > a("col_gridlines3dm"));
-            assert!(a("col_gridlines3dm") > a("col_gridlines1dm"));
-            assert!(a("midi_griddm2") > a("midi_griddm3"));
-            assert!(a("midi_griddm3") > a("midi_griddm1"));
+            for v in Variant::ALL {
+                let base =
+                    crate::palette::Pal::resolve(&crate::palette::Choice::parse(name).unwrap());
+                let p = v.apply(&base);
+                let a = |k: &str| (super::mode_of(k, &p).unwrap() >> 8) & 0xFFFF;
+                assert!(a("col_gridlines2dm") > a("col_gridlines3dm"));
+                assert!(a("col_gridlines3dm") > a("col_gridlines1dm"));
+                assert!(a("midi_griddm2") > a("midi_griddm3"));
+                assert!(a("midi_griddm3") > a("midi_griddm1"));
+                // And the colours: the measure line stands out most.
+                let d = |k: &str| {
+                    let c = super::color_of(k, &p).unwrap();
+                    (c.luma() - p.arrange.luma()).abs()
+                };
+                assert!(d("col_gridlines2") > d("col_gridlines3"));
+                assert!(d("col_gridlines3") > d("col_gridlines"));
+                assert!(d("midi_grid2") > d("midi_grid3"));
+                assert!(d("midi_grid3") > d("midi_grid1"));
+            }
+        }
+    }
+
+    #[test]
+    fn studio_has_every_colour_in_dark_and_light() {
+        use crate::generate::Variant;
+        for (name, _) in crate::palette::THEMES {
+            let base = crate::palette::Pal::resolve(&crate::palette::Choice::parse(name).unwrap());
+            let p = Variant::Studio.apply(&base);
+            for k in super::keys() {
+                if k.value.is_none() {
+                    assert!(super::color_of(&k.name, &p).is_some(), "{name}: {}", k.name);
+                }
+            }
+            assert_eq!(
+                super::color_of("col_vudoint", &p),
+                Some(niruaudio::gui::theme::Rgb::BLACK)
+            );
+            assert_eq!(super::color_of("col_seltrack", &p), Some(p.k.accent));
         }
     }
 }

@@ -106,6 +106,65 @@ fn the_vintage_variant_is_its_own_theme_with_vu_meters() {
 }
 
 #[test]
+fn the_studio_variant_is_its_own_flat_theme() {
+    let st = build_nirux(&Variant::Studio.apply(&noir()));
+    assert_eq!(st.name, "NIRUX Studio (Noir)");
+    assert_eq!(st.file_name(), "NIRUX Studio (Noir).ReaperThemeZip");
+    let b = zip::read(&st.zip()).unwrap();
+    let ini = String::from_utf8(b["NIRUX Studio (Noir).ReaperTheme"].clone()).unwrap();
+    assert_eq!(
+        ini_value(&ini, "ui_img").as_deref(),
+        Some("NIRUX_Studio_noir")
+    );
+    for k in colors::keys() {
+        assert!(ini_value(&ini, &k.name).is_some(), "missing {}", k.name);
+    }
+    // Solid meters: REAPER's gradient, not interlaced, green to red.
+    assert_eq!(ini_value(&ini, "col_vudoint").as_deref(), Some("0"));
+    let green = colors::bgr(nirux_reapertheme::palette::signal::GREEN).to_string();
+    assert_eq!(ini_value(&ini, "col_vubot"), Some(green));
+    // REAPER draws the meters: no segment pictures.
+    assert!(!b.keys().any(|k| k.contains("meter_strip")));
+    let info = String::from_utf8(b["NIRUX_Studio_noir/nirux-reapertheme.txt"].clone()).unwrap();
+    assert!(info.contains("variant=studio"));
+    let rt = String::from_utf8(b["NIRUX_Studio_noir/rtconfig.txt"].clone()).unwrap();
+    assert!(rt.contains("\ntcp_vupeakwidth 1\n") && rt.contains("\nmcp_vupeakheight 1\n"));
+    // Pictures differ from the standard theme's (it is a redraw); only
+    // empty placeholders are the same.
+    let a = zip::read(&build_nirux(&noir()).zip()).unwrap();
+    let mut drawn = 0;
+    let mut same = Vec::new();
+    for (k, v) in a.iter().filter(|(k, _)| k.ends_with(".png")) {
+        let pm = Pixmap::decode_png(v).unwrap();
+        // Pictures with nothing inside their marker border are placeholders.
+        let (w, h) = (pm.width(), pm.height());
+        let inside = (1..h.saturating_sub(1))
+            .flat_map(|y| (1..w.saturating_sub(1)).map(move |x| (x, y)))
+            .any(|(x, y)| pm.pixel(x, y).unwrap().alpha() > 0);
+        if !inside {
+            continue;
+        }
+        drawn += 1;
+        if b.get(&k.replace("NIRUX_noir/", "NIRUX_Studio_noir/")) == Some(v) {
+            same.push(k.clone());
+        }
+    }
+    assert!(same.len() * 20 < drawn, "{same:?}");
+    // A light theme builds as well, every picture with its markers.
+    let light = Variant::Studio.apply(&Pal::resolve(&Choice::Named("niru-carl-larsson".into())));
+    let lt = build_nirux(&light);
+    let files = zip::read(&lt.zip()).unwrap();
+    for tpl in generate::fallback_templates_for(&light) {
+        let key = format!("NIRUX_Studio_carl_larsson/{}.png", tpl.path);
+        let pm =
+            Pixmap::decode_png(files.get(&key).unwrap_or_else(|| panic!("{key} missing"))).unwrap();
+        if let Some(f) = &tpl.frame {
+            assert_eq!(Frame::from_pixmap(&pm).as_ref(), Some(f), "{key} markers");
+        }
+    }
+}
+
+#[test]
 fn every_fallback_picture_has_its_size_and_markers() {
     let t = build_nirux(&noir());
     let files = zip::read(&t.zip()).unwrap();
@@ -299,8 +358,11 @@ fn install_and_apply() {
     let scripts = install::install_scripts(&d).unwrap();
     assert!(scripts[0].ends_with("Scripts/NIRUX/NIRUX - Load NIRUX theme.lua"));
     assert!(scripts[1].ends_with("Scripts/NIRUX/NIRUX - Load NIRUX Vintage theme.lua"));
+    assert!(scripts[2].ends_with("Scripts/NIRUX/NIRUX - Load NIRUX Studio theme.lua"));
     let loader = fs::read_to_string(&scripts[1]).unwrap();
     assert!(loader.contains("\"NIRUX Vintage.ReaperThemeZip\""));
+    let studio = fs::read_to_string(&scripts[2]).unwrap();
+    assert!(studio.contains("\"NIRUX Studio.ReaperThemeZip\""));
     assert!(!loader.contains("{NAME}"));
     let vu = install::install_niruvu(&d, &noir()).unwrap();
     assert!(vu.ends_with("Effects/NIRUX/niruvu.jsfx"));
