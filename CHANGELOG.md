@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.3.0 (unreleased)
+## 0.3.0 (2026-11-30)
 
 - NIRUX Studio, a third version of the theme: modern, flat and calm, in
   the colours of your NIRUX theme. Matte tonal layers instead of brushed
