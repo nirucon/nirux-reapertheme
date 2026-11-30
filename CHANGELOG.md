@@ -1,5 +1,28 @@
 # Changelog
 
+## 0.3.0 (unreleased)
+
+- NIRUX Studio, a third version of the theme: modern, flat and calm, in
+  the colours of your NIRUX theme. Matte tonal layers instead of brushed
+  metal, small rounded corners and one pixel separators instead of bevels,
+  smooth line icons and Noto Sans labels instead of the retro pixel font.
+  Slim opaque channel strips with the track colour as a slim stripe (left
+  in the track panel, on top in the mixer); a selected track gets a wider
+  stripe, a fine accent line and a soft accent tint. Flat buttons that are
+  filled when on: the accent, yellow for solo, orange for mute, red for
+  record. Thin meters with REAPER's smooth green, yellow and red gradient
+  and a one pixel peak line; flat fader caps with an accent line; small
+  round knobs with an accent arc. The transport, toolbar, ruler, envelope
+  lanes, item headers, MIDI editor and scrollbars follow the same style,
+  in dark and light NIRUX themes, in the NIRUX layout and in a local
+  Reapertips layout.
+- `--variant studio`; `--variant all` (the default of `build` and
+  `install`, and so of the NIRUX theme hook) builds all three versions.
+  `install` also writes `NIRUX Studio.ReaperThemeZip` and the script
+  "NIRUX - Load NIRUX Studio theme"; `status` shows the variant;
+  `uninstall.sh` removes it. The variant names `modern` and `both` are
+  gone (use `standard` and `all`).
+
 ## 0.2.1 (2026-11-30)
 
 - The grid now makes the start of each bar the strongest line, then the

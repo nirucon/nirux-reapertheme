@@ -7,7 +7,7 @@ your NIRUX theme (Niru Noir, Nord, Satie, Carl Larsson and the rest, with
 your appearance.toml overrides), so REAPER, the desktop and the plugins
 look like one family.
 
-**Status: 0.2.1** · Part of the [NIRUX](https://github.com/nirucon/nirux) suite · [MIT License](LICENSE)
+**Status: 0.3.0** · Part of the [NIRUX](https://github.com/nirucon/nirux) suite · [MIT License](LICENSE)
 
 ![NIRUX theme in Niru Noir](docs/screenshots/noir-arrange.png)
 
@@ -23,12 +23,14 @@ view, grid, items and waveforms, MIDI editor, envelopes, markers and
 regions, selection, cursors, meters, routing) and the fonts, and packs it
 all as a `.ReaperThemeZip`.
 
-Two versions, both installed:
+Three versions, all installed:
 
 - **NIRUX**: the track and mixer meters are the plugins' amber LED meters.
 - **NIRUX Vintage**: the same theme with the track and mixer meters as
   backlit VU faces, cream and amber like the VU of NIRUVERB, ink for the
   level and a red band over 0 dB.
+- **NIRUX Studio**: the modern one. Flat and calm, in the same NIRUX
+  colours (see [NIRUX Studio](#nirux-studio) below).
 
 With them comes **NIRUVU**, a needle VU meter as a JSFX effect that you
 can show in any mixer strip or track panel (see below), and the colours
@@ -68,6 +70,44 @@ The screenshots here show the NIRUX layout.
 
 ![Niru Satie](docs/screenshots/satie-arrange.png)
 
+## NIRUX Studio
+
+NIRUX Studio is the same NIRUX theme without the retro hardware: no
+brushed metal, screws, bevels or VU glass. It is built from a few matte
+tonal layers of your NIRUX theme (the window, the track and mixer panels
+one step up, the arrange view a calm field between them), with small
+rounded corners, one pixel separators and generous space.
+
+![NIRUX Studio in Niru Noir](docs/screenshots/studio-noir-arrange.png)
+
+- **Your theme's colours.** Every surface, the text and the accent come
+  from the NIRUX theme, like in the other versions, and the theme follows
+  NIRUX when you change it. Light themes get light panels and dark ones
+  dark panels.
+- **Tracks and mixer.** Slim, opaque channel strips. The track colour is a
+  slim stripe: at the left of a track, on top of a mixer strip. A selected
+  track gets a wider stripe, a fine accent line and a soft tint of the
+  accent instead of a heavy background. Mute, solo and the other buttons
+  are flat; when one is on it is filled: the accent for FX, phase, monitor
+  and the other switches, yellow for solo, orange for mute, red for record.
+  The record arm is a ring that becomes a solid red disc.
+- **Meters.** Thin meters with a smooth green, yellow and red gradient and
+  a fine one pixel peak line, drawn by REAPER itself (solid, not striped).
+- **Faders and knobs.** Flat fader caps with an accent line on a thin
+  track; small round pan and width knobs with the value as an accent arc.
+- **Everything else.** Transport, toolbar and item icons are smooth line
+  icons; labels are Noto Sans instead of the retro pixel font; the time
+  display, ruler, envelope lanes, MIDI editor (ivory and graphite keys,
+  notes in shades of the accent by velocity) and scrollbars are flat in
+  the same way. The grid keeps its order: the bar line is the strongest,
+  then the beat, then the lines in between.
+
+| NIRUX Studio, Niru Carl Larsson | MIDI editor, Niru Noir |
+| --- | --- |
+| ![Carl Larsson](docs/screenshots/studio-carl-larsson-mixer.png) | ![MIDI editor](docs/screenshots/studio-noir-midi.png) |
+
+![NIRUX Studio in Niru Nord, NIRUVU in two mixer strips](docs/screenshots/studio-nord-mixer.png)
+
 ## Install
 
 With NIRUX:
@@ -88,16 +128,19 @@ It installs `nirux-reapertheme` in `~/.local/bin` and puts these into
 every REAPER it finds (`~/.config/REAPER` and the portable
 `~/.local/opt/reaper`, each that has a `reaper.ini`):
 
-- `ColorThemes/NIRUX.ReaperThemeZip` and `ColorThemes/NIRUX
-  Vintage.ReaperThemeZip` (your current NIRUX theme);
+- `ColorThemes/NIRUX.ReaperThemeZip`, `ColorThemes/NIRUX
+  Vintage.ReaperThemeZip` and `ColorThemes/NIRUX Studio.ReaperThemeZip`
+  (your current NIRUX theme);
 - `Effects/NIRUX/niruvu.jsfx`, the NIRUVU meter;
 - `Scripts/NIRUX/`: `NIRUX - Load NIRUX theme.lua`, `NIRUX - Load NIRUX
-  Vintage theme.lua` and the three NIRUVU scripts;
+  Vintage theme.lua`, `NIRUX - Load NIRUX Studio theme.lua` and the three
+  NIRUVU scripts;
 - `libSwell-user.colortheme`, the colours of menus and dialogs (see below).
 
 Then choose a theme in REAPER with **Options > Themes > NIRUX** (or NIRUX
-Vintage), run a loader script from the action list, or close REAPER and run
-`nirux-reapertheme apply` (`--variant vintage` for the Vintage one).
+Vintage, or NIRUX Studio), run a loader script from the action list, or
+close REAPER and run `nirux-reapertheme apply` (`--variant vintage` or
+`--variant studio` for the other two).
 `./install.sh --apply` does that last step for you. `./uninstall.sh`
 removes all of it again; other themes are never touched.
 
@@ -113,14 +156,16 @@ nirux-reapertheme status  [--json]
 - `--theme`: `current` (the default: your NIRUX theme, resolved like the
   plugins do), `noir`, `nord`, `satie`, `carl-larsson`, or another NIRUX
   theme. `build --theme all` builds the four.
-- `--variant`: `standard`, `vintage` or `all`. `build` and `install` make
-  both by default; `apply` takes `standard` unless you say `vintage`.
+- `--variant`: `standard`, `vintage`, `studio` or `all`. `build` and
+  `install` make all three by default; `apply` takes `standard` unless you
+  say `vintage` or `studio`.
 - `--layout`: `auto` (the default: Reapertips when it is installed, else
   NIRUX), `reapertips` or `nirux`.
-- `install` writes `NIRUX.ReaperThemeZip` and `NIRUX Vintage.ReaperThemeZip`
-  for `--theme current` and `NIRUX (Noir).ReaperThemeZip`, `NIRUX Vintage
-  (Noir).ReaperThemeZip` and so on for a named theme, plus NIRUVU, the
-  scripts and the menu colours. Other themes are never written.
+- `install` writes `NIRUX.ReaperThemeZip`, `NIRUX Vintage.ReaperThemeZip`
+  and `NIRUX Studio.ReaperThemeZip` for `--theme current` and `NIRUX
+  (Noir).ReaperThemeZip`, `NIRUX Studio (Noir).ReaperThemeZip` and so on for
+  a named theme, plus NIRUVU, the scripts and the menu colours. Other
+  themes are never written.
 - `apply` makes the theme REAPER's theme at the next start (`lastthemefn5`
   in `reaper.ini`). It refuses while REAPER runs, because REAPER writes the
   file when it quits; the old file is kept as
@@ -167,9 +212,10 @@ in the track panel it sits at the right of a track that is tall enough.
 On Linux, REAPER's menus, menu bar, dialogs, lists, edit fields and buttons
 are drawn by SWELL, which takes its colours from `libSwell.colortheme` next
 to REAPER and then from `libSwell-user.colortheme` in REAPER's resource
-folder. `install` writes that second file in the NIRUX colours (the same
-for both versions of the theme; tooltips are the plugins' LCD), and NIRUX
-rewrites it on a theme change. REAPER reads it when it starts.
+folder. `install` writes that second file in the NIRUX colours (one file
+for all three versions of the theme, since REAPER reads it only at start
+and not per theme; tooltips are the plugins' LCD), and NIRUX rewrites it on
+a theme change. REAPER reads it when it starts.
 
 If you already have a `libSwell-user.colortheme` of your own, it is kept as
 `libSwell-user.colortheme.nirux-reapertheme.bak` the first time, and
@@ -185,6 +231,8 @@ If you already have a `libSwell-user.colortheme` of your own, it is kept as
   red, solo amber.
 - `src/draw` draws a picture by what its name says it is, at the size and
   with the pink and yellow stretch markers of the picture it replaces.
+  `src/draw/studio.rs` is NIRUX Studio's drawing and `src/draw/vicons.rs`
+  its line icons.
   Pictures it has no drawing for (the long tail of toolbar icons in a local
   layout) are repainted pixel by pixel into NIRUX colours on a coarse pixel
   grid.
