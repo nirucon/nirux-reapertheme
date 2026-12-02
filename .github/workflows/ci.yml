@@ -60,7 +60,7 @@ jobs:
           test ! -e "$C/libSwell-user.colortheme.nirux-reapertheme.bak"
           test -f "$C/ColorThemes/Other.ReaperThemeZip"
       - name: Shell scripts
-        run: bash -n install.sh && bash -n uninstall.sh
+        run: bash -n install.sh && bash -n uninstall.sh && bash -n tools/bundle.sh
       - name: Keep the themes when a step fails
         if: failure()
         uses: actions/upload-artifact@v4

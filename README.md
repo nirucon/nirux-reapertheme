@@ -7,7 +7,7 @@ your NIRUX theme (Niru Noir, Nord, Satie, Carl Larsson and the rest, with
 your appearance.toml overrides), so REAPER, the desktop and the plugins
 look like one family.
 
-**Status: 0.3.0** · Part of the [NIRUX](https://github.com/nirucon/nirux) suite · [MIT License](LICENSE)
+**Status: 0.3.1** · Part of the [NIRUX](https://github.com/nirucon/nirux) suite · [MIT License](LICENSE)
 
 ![NIRUX theme in Niru Noir](docs/screenshots/noir-arrange.png)
 
@@ -109,6 +109,13 @@ rounded corners, one pixel separators and generous space.
 ![NIRUX Studio in Niru Nord, NIRUVU in two mixer strips](docs/screenshots/studio-nord-mixer.png)
 
 ## Install
+
+NIRUX installs the prebuilt bundle from the GitHub release
+(`nirux-reapertheme-VERSION-x86_64-linux.tar.gz`, checked against the SHA-256 that
+NIRUX pins): no cargo and no build, a few seconds. To install a
+downloaded bundle yourself, unpack it and run
+`./install.sh --prebuilt .` in its folder. The steps below build from
+source.
 
 With NIRUX:
 
