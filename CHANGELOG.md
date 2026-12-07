@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.3.2 (2026-12-07)
 
 - Releases also publish the program as a separate asset
   with `SHA256SUMS` over every asset and a `nirux-app` descriptor, so

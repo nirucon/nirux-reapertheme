@@ -7,7 +7,7 @@ your NIRUX theme (Niru Noir, Nord, Satie, Carl Larsson and the rest, with
 your appearance.toml overrides), so REAPER, the desktop and the plugins
 look like one family.
 
-**Status: 0.3.1** · Part of the [NIRUX](https://github.com/nirucon/nirux) suite · [MIT License](LICENSE)
+**Status: 0.3.2** · Part of the [NIRUX](https://github.com/nirucon/nirux) suite · [MIT License](LICENSE)
 
 ![NIRUX theme in Niru Noir](docs/screenshots/noir-arrange.png)
 
