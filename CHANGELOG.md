@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+- Releases also publish the program as a separate asset
+  with `SHA256SUMS` over every asset and a `nirux-app` descriptor, so
+  NIRUX can stage the app into a program generation and update it with
+  zstd deltas. The prebuilt bundle and its `.sha256` are still published
+  for older NIRUX installers; `tools/bundle.sh` builds and checks both and
+  packs the bundle with normalised file modes.
+
 ## 0.3.1 (2026-12-02)
 
 - Every release now carries a prebuilt x86_64 Linux bundle,
