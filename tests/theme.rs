@@ -359,6 +359,9 @@ fn install_and_apply() {
     assert!(scripts[0].ends_with("Scripts/NIRUX/NIRUX - Load NIRUX theme.lua"));
     assert!(scripts[1].ends_with("Scripts/NIRUX/NIRUX - Load NIRUX Vintage theme.lua"));
     assert!(scripts[2].ends_with("Scripts/NIRUX/NIRUX - Load NIRUX Studio theme.lua"));
+    assert!(scripts[3].ends_with("Scripts/NIRUX/NIRUX - Load NIRUX Studio Wood theme.lua"));
+    let wood = fs::read_to_string(&scripts[3]).unwrap();
+    assert!(wood.contains("\"NIRUX Studio Wood.ReaperThemeZip\""));
     let loader = fs::read_to_string(&scripts[1]).unwrap();
     assert!(loader.contains("\"NIRUX Vintage.ReaperThemeZip\""));
     let studio = fs::read_to_string(&scripts[2]).unwrap();
@@ -413,5 +416,160 @@ fn current_palette_follows_nirux_and_appearance() {
     let q = Pal::resolve(&Choice::Current);
     assert_eq!(q.theme.focus, niruaudio::gui::theme::Rgb(0xd0, 0x87, 0x70));
     assert_ne!(q.k.accent, p.k.accent);
+    fs::remove_dir_all(&d).unwrap();
+}
+
+/// NIRUX Studio Wood is NIRUX Studio with wood in a few places: the same
+/// pictures but the transport, the master strip's background and the
+/// mixer name field, and the same layout but room for the cheeks.
+#[test]
+fn the_studio_wood_variant_is_studio_with_sparse_wood() {
+    use niruaudio::gui::cheeks::Wood;
+    let base = noir();
+    let studio = zip::read(&build_nirux(&Variant::Studio.apply(&base)).zip()).unwrap();
+    let build = |w: Option<Wood>| {
+        let p = Variant::StudioWood.apply_wood(&base, Some(w));
+        assert_eq!(Variant::of(&p), Variant::StudioWood);
+        build_nirux(&p)
+    };
+    let walnut = build(Some(Wood::Walnut));
+    assert_eq!(walnut.name, "NIRUX Studio Wood (Noir)");
+    assert_eq!(walnut.folder, "NIRUX_Studio_Wood_noir");
+    let wf = zip::read(&walnut.zip()).unwrap();
+    let ef = zip::read(&build(Some(Wood::Ebony)).zip()).unwrap();
+    let of = zip::read(&build(None).zip()).unwrap();
+    let info = |f: &BTreeMap<String, Vec<u8>>| {
+        String::from_utf8(f["NIRUX_Studio_Wood_noir/nirux-reapertheme.txt"].clone()).unwrap()
+    };
+    assert!(info(&wf).contains("variant=studio-wood\n"));
+    assert!(info(&wf).contains("wood=walnut\n"));
+    assert!(info(&ef).contains("wood=ebony\n"));
+    assert!(info(&of).contains("wood=off\n"));
+    let wooden = |k: &str| {
+        let name = k.rsplit('/').next().unwrap().trim_end_matches(".png");
+        matches!(
+            name,
+            "transport_bg" | "mcp_mainbg" | "mcp_mainbgsel" | "mcp_namebg"
+        )
+    };
+    let rt = |f: &BTreeMap<String, Vec<u8>>, d: &str| {
+        String::from_utf8(f[&format!("{d}/rtconfig.txt")].clone()).unwrap()
+    };
+    // Off: exactly Studio under another name.
+    for (k, v) in studio.iter().filter(|(k, _)| k.ends_with(".png")) {
+        let k2 = k.replace("NIRUX_Studio_noir/", "NIRUX_Studio_Wood_noir/");
+        assert_eq!(of.get(&k2), Some(v), "off: {k2}");
+    }
+    assert_eq!(
+        rt(&of, "NIRUX_Studio_Wood_noir"),
+        rt(&studio, "NIRUX_Studio_noir")
+    );
+    // Walnut: every other picture is Studio's.
+    for (k, v) in studio.iter().filter(|(k, _)| k.ends_with(".png")) {
+        let k2 = k.replace("NIRUX_Studio_noir/", "NIRUX_Studio_Wood_noir/");
+        if !wooden(&k2) {
+            assert_eq!(wf.get(&k2), Some(v), "{k2}");
+        }
+    }
+    // The wooden pictures at every scale, framed so REAPER stretches the
+    // wood along its grain only, and different per wood.
+    for dir in ["", "150/", "200/"] {
+        for name in ["transport_bg", "mcp_mainbg", "mcp_namebg"] {
+            let k = format!("NIRUX_Studio_Wood_noir/{dir}{name}.png");
+            let pm = Pixmap::decode_png(wf.get(&k).unwrap_or_else(|| panic!("{k}"))).unwrap();
+            let f = Frame::from_pixmap(&pm).unwrap_or_else(|| panic!("{k} has no frame"));
+            let fx = f.fixed();
+            if name == "mcp_namebg" {
+                assert!(fx.b >= 4, "{k}");
+            } else {
+                assert!(fx.l >= 8 && fx.r >= 8, "{k}");
+            }
+            assert_ne!(wf[&k], ef[&k], "{k}: walnut and ebony");
+        }
+    }
+    // A cheek: warm walnut, the same colour all the way down (straight
+    // grain, no knot), in the fixed part only.
+    let pm = Pixmap::decode_png(&wf["NIRUX_Studio_Wood_noir/transport_bg.png"]).unwrap();
+    let at = |x: u32, y: u32| pm.pixel(x, y).unwrap().demultiply();
+    let c = at(3, 1);
+    assert!(c.red() as i32 > c.blue() as i32 + 15, "{c:?}");
+    for y in 1..pm.height() - 1 {
+        for x in 1..pm.width() - 1 {
+            assert_eq!(at(x, y), at(x, 1), "grain at ({x}, {y})");
+        }
+    }
+    // The name field's rail runs along: each of its rows is one colour.
+    let pm = Pixmap::decode_png(&wf["NIRUX_Studio_Wood_noir/mcp_namebg.png"]).unwrap();
+    let y = pm.height() - 2;
+    let row: Vec<_> = (1..pm.width() - 1)
+        .map(|x| pm.pixel(x, y).unwrap())
+        .collect();
+    assert!(row.iter().all(|p| *p == row[0] && p.alpha() == 255));
+    // The layout: room for the cheeks on the transport and the master.
+    let a = rt(&studio, "NIRUX_Studio_noir");
+    let b = rt(&wf, "NIRUX_Studio_Wood_noir");
+    assert!(b.contains("set master.mcp.size * nx_k [126 340 126 240]"));
+    assert!(b.contains("set trans.rew * nx_k [18 5 29 29]"));
+    assert!(b.contains("set trans.rate * nx_k [946 5 38 15 1 0 1 0]"));
+    assert!(b.contains("set trans.status.margin * nx_k [10 0 10 0]"));
+    let mut changed = 0;
+    for (x, y) in a.lines().zip(b.lines()) {
+        if x != y {
+            changed += 1;
+            assert!(
+                y.contains("set trans.") || y.contains("set master.mcp."),
+                "{y}"
+            );
+        }
+    }
+    assert!(changed > 20, "{changed}");
+}
+
+/// In a local layout Studio Wood keeps the layout's own geometry: framed
+/// pictures stay as they are, plain ones get a frame for the wood.
+#[test]
+fn studio_wood_in_a_local_layout() {
+    use niruaudio::gui::cheeks::Wood;
+    let d = tmp("localwood");
+    let mut files: Vec<(String, Vec<u8>)> = vec![
+        (
+            "Tips (Linux).ReaperTheme".into(),
+            b"[color theme]\ncol_arrangebg=4342338\n[REAPER]\nui_img=Tips_imgs\n".to_vec(),
+        ),
+        ("Tips_imgs/rtconfig.txt".into(), b"version 6.0\n".to_vec()),
+        ("Tips_imgs/transport_bg.png".into(), picture(200, 67, true)),
+        ("Tips_imgs/mcp_mainbg.png".into(), picture(22, 9, false)),
+        ("Tips_imgs/mcp_namebg.png".into(), picture(5, 7, true)),
+        (
+            "Tips_imgs/150/track_mute_on.png".into(),
+            picture(90, 30, false),
+        ),
+    ];
+    files.sort();
+    let path = d.join("Reapertips Theme.ReaperThemeZip");
+    fs::write(&path, zip::write(&files)).unwrap();
+    let src = local::read(&path).unwrap();
+    let p = Variant::StudioWood.apply_wood(&noir(), Some(Some(Wood::Walnut)));
+    let t = build_local(&p, &src).unwrap();
+    let out = zip::read(&t.zip()).unwrap();
+    let get = |k: &str| {
+        Pixmap::decode_png(
+            out.get(&format!("NIRUX_Studio_Wood_noir/{k}.png"))
+                .unwrap_or_else(|| panic!("{k}")),
+        )
+        .unwrap()
+    };
+    // The layout's framed transport keeps its size and markers.
+    let tb = get("transport_bg");
+    assert_eq!((tb.width(), tb.height()), (200, 67));
+    let srcpm = Pixmap::decode_png(&src.images["transport_bg"].clone()).unwrap();
+    assert_eq!(Frame::from_pixmap(&tb), Frame::from_pixmap(&srcpm));
+    // The plain master background gets a frame with room for the cheeks,
+    // and a scaled one beside the layout's own scaled folder.
+    assert!(Frame::from_pixmap(&get("mcp_mainbg")).is_some());
+    assert!(Frame::from_pixmap(&get("150/mcp_mainbg")).is_some());
+    assert!(Frame::from_pixmap(&get("mcp_namebg")).unwrap().fixed().b >= 4);
+    // Nothing for a scale the layout does not have.
+    assert!(!out.contains_key("NIRUX_Studio_Wood_noir/200/mcp_mainbg.png"));
     fs::remove_dir_all(&d).unwrap();
 }

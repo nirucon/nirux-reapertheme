@@ -7,6 +7,7 @@ use crate::local::{self, Source};
 use crate::palette::Pal;
 use crate::template::{self, Frame, Template};
 use niruaudio::gui::canvas::Fonts;
+use niruaudio::gui::cheeks::Wood;
 use niruaudio::gui::theme::Rgb;
 use std::collections::HashMap;
 
@@ -44,20 +45,28 @@ pub enum Variant {
     Vintage,
     /// NIRUX Studio: flat, matte and modern, in the NIRUX colours.
     Studio,
+    /// NIRUX Studio Wood: Studio with sparse wood like the plugins' cheeks.
+    StudioWood,
 }
 
 impl Variant {
-    pub const ALL: [Variant; 3] = [Variant::Standard, Variant::Vintage, Variant::Studio];
+    pub const ALL: [Variant; 4] = [
+        Variant::Standard,
+        Variant::Vintage,
+        Variant::Studio,
+        Variant::StudioWood,
+    ];
 
-    /// "standard", "vintage", "studio" or "all".
+    /// "standard", "vintage", "studio", "studio-wood" or "all".
     pub fn parse(s: &str) -> Result<Vec<Variant>, String> {
         match s {
             "standard" => Ok(vec![Variant::Standard]),
             "vintage" => Ok(vec![Variant::Vintage]),
             "studio" => Ok(vec![Variant::Studio]),
+            "studio-wood" | "studio_wood" | "wood" => Ok(vec![Variant::StudioWood]),
             "all" => Ok(Variant::ALL.to_vec()),
             _ => Err(format!(
-                "unknown variant {s:?}; use standard, vintage, studio or all"
+                "unknown variant {s:?}; use standard, vintage, studio, studio-wood or all"
             )),
         }
     }
@@ -67,12 +76,15 @@ impl Variant {
             Variant::Standard => "standard",
             Variant::Vintage => "vintage",
             Variant::Studio => "studio",
+            Variant::StudioWood => "studio-wood",
         }
     }
 
     /// The variant a palette was made for.
     pub fn of(p: &Pal) -> Variant {
-        if p.studio {
+        if p.studio_wood {
+            Variant::StudioWood
+        } else if p.studio {
             Variant::Studio
         } else if p.vintage {
             Variant::Vintage
@@ -82,21 +94,32 @@ impl Variant {
     }
 
     /// The theme name without the NIRUX theme: "NIRUX", "NIRUX Vintage",
-    /// "NIRUX Studio".
+    /// "NIRUX Studio", "NIRUX Studio Wood".
     pub fn theme_name(self) -> &'static str {
         match self {
             Variant::Standard => "NIRUX",
             Variant::Vintage => "NIRUX Vintage",
             Variant::Studio => "NIRUX Studio",
+            Variant::StudioWood => "NIRUX Studio Wood",
         }
     }
 
-    /// The palette for this variant.
+    /// The palette for this variant. Studio Wood takes the wood of the
+    /// shared NIRUX AUDIO setting (see `apply_wood`).
     pub fn apply(self, p: &Pal) -> Pal {
+        self.apply_wood(p, None)
+    }
+
+    /// The palette for this variant, Studio Wood with `wood` when it is
+    /// given (Some(None) is "off"), else with the shared setting.
+    pub fn apply_wood(self, p: &Pal, wood: Option<Option<Wood>>) -> Pal {
         match self {
             Variant::Standard => p.clone(),
             Variant::Vintage => p.clone().vintage(),
             Variant::Studio => p.clone().studio(),
+            Variant::StudioWood => p
+                .clone()
+                .studio_wood(wood.unwrap_or_else(draw::wood::setting)),
         }
     }
 }
@@ -237,11 +260,94 @@ pub fn rtconfig(p: &Pal) -> String {
     let text = rtconfig_tokens(p);
     if p.vintage {
         vintage_meters(&text, p)
+    } else if has_wood(p) {
+        wood_layout(&studio_layout(&text, p))
     } else if p.studio {
         studio_layout(&text, p)
     } else {
         text
     }
+}
+
+/// Studio Wood's changes to the NIRUX layout: room for the cheeks. The
+/// transport keeps a cheek's width free at both ends (what sits at the
+/// left moves right, what sits at the right moves left, what is centred
+/// stays) and the master strip is two cheeks wider with everything on it
+/// moved in by one.
+pub fn wood_layout(text: &str) -> String {
+    let ct = draw::wood::TRANSPORT;
+    let cm = draw::wood::MASTER;
+    let mut out = String::with_capacity(text.len());
+    let mut mac = String::new();
+    for line in text.split_inclusive('\n') {
+        let code = line.trim_start();
+        if let Some(m) = code.strip_prefix("macro ") {
+            mac = m.split_whitespace().next().unwrap_or("").to_string();
+        } else if code.starts_with("endmacro") {
+            mac.clear();
+        }
+        let new = match mac.as_str() {
+            "nxTrans" => shift_line(line, "trans.", |name, n| {
+                if name.ends_with(".size") {
+                    return false;
+                }
+                let (l, r) = if n.len() >= 8 {
+                    (n[4], n[6])
+                } else {
+                    (0.0, 0.0)
+                };
+                let x = n[0] + ct * (1.0 - 2.0 * l);
+                let right = n[0] + n[2] + ct * (1.0 - 2.0 * r);
+                n[0] = x;
+                n[2] = right - x;
+                true
+            }),
+            "nxMasterMcp" => shift_line(line, "master.mcp.", |name, n| {
+                if name == "master.mcp.size" {
+                    n[0] += 2.0 * cm;
+                    if n.len() >= 3 {
+                        n[2] += 2.0 * cm;
+                    }
+                } else {
+                    n[0] += cm;
+                }
+                true
+            }),
+            _ => None,
+        };
+        out.push_str(new.as_deref().unwrap_or(line));
+    }
+    out
+}
+
+/// A `set NAME * nx_k [x y w h ...]` line of an element under `prefix`
+/// with its numbers changed by `f` (false: leave the line). Margins,
+/// fonts, colours and the like are never changed.
+fn shift_line(line: &str, prefix: &str, f: impl Fn(&str, &mut Vec<f32>) -> bool) -> Option<String> {
+    let code = line.trim_start();
+    let rest = code.strip_prefix("set ")?;
+    let (name, rest) = rest.split_once(' ')?;
+    if !name.starts_with(prefix) || name.contains(".margin") || name.contains(".size.") {
+        return None;
+    }
+    let rest = rest.trim_start().strip_prefix("* nx_k [")?;
+    let (inner, tail) = rest.split_once(']')?;
+    let mut n: Vec<f32> = inner
+        .split_whitespace()
+        .map(|v| v.parse().ok())
+        .collect::<Option<_>>()?;
+    if n.len() != 4 && n.len() != 8 && !name.ends_with(".size") {
+        return None;
+    }
+    if !f(name, &mut n) {
+        return None;
+    }
+    let indent = &line[..line.len() - code.len()];
+    let nums: Vec<String> = n.iter().map(|v| format!("{v}")).collect();
+    Some(format!(
+        "{indent}set {name} * nx_k [{}]{tail}",
+        nums.join(" ")
+    ))
 }
 
 /// NIRUX Studio's changes to a layout: the same placement, a fine one
@@ -310,12 +416,17 @@ fn reaper_section(folder: &str, source_fonts: Option<&[(String, String)]>) -> St
 /// A note in the archive for `status`.
 fn info(p: &Pal, layout: &str) -> Vec<u8> {
     format!(
-        "made by nirux-reapertheme {}\nversion={}\nlayout={layout}\ntheme={}\nvariant={}\nsource={}\n",
+        "made by nirux-reapertheme {}\nversion={}\nlayout={layout}\ntheme={}\nvariant={}\nsource={}\n{}",
         env!("CARGO_PKG_VERSION"),
         env!("CARGO_PKG_VERSION"),
         p.label,
         Variant::of(p).slug(),
-        p.source
+        p.source,
+        if p.studio_wood {
+            format!("wood={}\n", draw::wood::word(p.wood))
+        } else {
+            String::new()
+        }
     )
     .into_bytes()
 }
@@ -331,7 +442,15 @@ pub fn fallback_templates_for(p: &Pal) -> Vec<Template> {
     if p.studio {
         draw::studio::adapt_templates(&mut list);
     }
+    if has_wood(p) {
+        draw::wood::adapt_templates(&mut list, &["", "150/", "200/"]);
+    }
     list
+}
+
+/// Whether a palette draws wood (Studio Wood with walnut or ebony).
+pub fn has_wood(p: &Pal) -> bool {
+    p.studio_wood && p.wood.is_some()
 }
 
 /// The fallback image list, without what REAPER draws better itself.
@@ -434,6 +553,13 @@ pub fn build_local(p: &Pal, src: &Source) -> Result<Theme, String> {
     if p.studio {
         list.retain(|t| !draw::studio::skips(&t.name()));
     }
+    if has_wood(p) {
+        // Wood only where the layout's own pictures are; its scaled
+        // pictures are filled in only beside ones it has.
+        let has = |d: &str| list.iter().any(|t| t.path.starts_with(d));
+        let scales: Vec<&str> = ["150/", "200/"].into_iter().filter(|d| has(d)).collect();
+        draw::wood::adapt_templates(&mut list, &scales);
+    }
     // The source's colour keys REAPER 7 does not list keep a mapped value.
     let known: std::collections::HashSet<String> =
         colors::keys().into_iter().map(|k| k.name).collect();
@@ -514,7 +640,11 @@ mod tests {
     #[test]
     fn variants_parse() {
         assert_eq!(Variant::parse("all").unwrap(), Variant::ALL.to_vec());
-        assert_eq!(Variant::ALL.len(), 3);
+        assert_eq!(Variant::ALL.len(), 4);
+        assert_eq!(
+            Variant::parse("studio-wood").unwrap(),
+            vec![Variant::StudioWood]
+        );
         assert_eq!(Variant::parse("vintage").unwrap(), vec![Variant::Vintage]);
         assert_eq!(Variant::parse("studio").unwrap(), vec![Variant::Studio]);
         assert!(Variant::parse("retro").is_err());

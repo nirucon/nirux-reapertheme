@@ -1,5 +1,35 @@
 # Changelog
 
+## 0.4.0 (2026-12-17)
+
+- NIRUX Studio Wood, a fourth version of the theme: NIRUX Studio (flat,
+  matte and calm, unchanged) with a little wood, like the wooden cheeks of
+  the NIRUX AUDIO plugins. Narrow wood cheeks at both ends of the
+  transport, cheeks on both sides of the master strip in the mixer (the
+  end of a console) and a thin wood rail under the name of each mixer
+  strip. No wood on buttons, knobs, meters, the toolbar, the MIDI editor or
+  the arrange view, and none on the track panels, whose left edge is the
+  track colour.
+- The wood is the plugins' own: drawn by the NIRUX AUDIO kit's cheek
+  engine, and walnut or ebony as the plugins' `cheeks` setting says
+  (`~/.config/nirux-audio/config.toml`, also in NIRUSETTINGS). With
+  `cheeks = "off"` NIRUX Studio Wood is drawn exactly like NIRUX Studio.
+  `--wood walnut|ebony|off` chooses for one build or install.
+- REAPER stretches its pictures, so the wood is straight grain that runs
+  the way a part is stretched, with no knots or screws: the cheeks run
+  down, the rail runs along. In the NIRUX layout the transport keeps a
+  cheek's width free at each end and the master strip is two cheeks
+  wider, at 100, 150 and 200 %. In a local Reapertips layout every element
+  stays where it is; the wood goes only where the layout's pictures leave
+  room for it.
+- `--variant studio-wood`; `--variant all` (the default of `build` and
+  `install`, and so of the NIRUX theme hook) builds all four versions.
+  `install` also writes `NIRUX Studio Wood.ReaperThemeZip` and the script
+  "NIRUX - Load NIRUX Studio Wood theme"; `status` shows the variant;
+  `uninstall.sh` removes it.
+- Built with the NIRUX AUDIO kit 0.26.0 (was 0.8.0). The NIRUX, Vintage
+  and Studio themes are byte for byte the same as in 0.3.2.
+
 ## 0.3.2 (2026-12-07)
 
 - Releases also publish the program as a separate asset

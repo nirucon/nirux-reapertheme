@@ -1056,6 +1056,7 @@ impl Draw<'_> {
         }
         if n.starts_with("transport_bg") {
             c.rect(e, p.window, 1.0);
+            self.studio_wood(c);
             return;
         }
         if n.contains("namebg")
@@ -1071,7 +1072,19 @@ impl Draw<'_> {
             };
             let fill = if sel { base.mix(k.accent, 0.08) } else { base };
             let rad = (3.0 * s).min(e.h * 0.35);
-            c.rrect(e, rad, fill, 1.0);
+            // Studio Wood: a thin rail of wood under the name.
+            let rail = super::wood::RAIL * s;
+            let field = if self.p.wood.is_some()
+                && self.p.studio_wood
+                && n.starts_with("mcp_namebg")
+                && fx.b as f32 >= rail.round() + 1.0
+            {
+                R::new(e.x, e.y, e.w, e.h - rail.round() - (1.0 * s).round())
+            } else {
+                e
+            };
+            c.rrect(field, rad, fill, 1.0);
+            self.studio_wood(c);
             return;
         }
         if n.contains("idxbg") {
@@ -1156,6 +1169,7 @@ impl Draw<'_> {
             if fx.l >= 1 {
                 c.rect(R::new(e.x, e.y, line, e.h), t.sep, 1.0);
             }
+            self.studio_wood(c);
         } else {
             if fx.b >= 1 {
                 c.rect(R::new(e.x, e.bottom() - line, e.w, line), t.sep, 1.0);

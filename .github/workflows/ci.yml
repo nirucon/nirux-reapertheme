@@ -26,9 +26,10 @@ jobs:
         run: |
           target/release/nirux-reapertheme build --theme all --layout nirux --out "$RUNNER_TEMP/themes"
           ls -l "$RUNNER_TEMP/themes"
-          test "$(ls "$RUNNER_TEMP"/themes/*.ReaperThemeZip | wc -l)" = 12
+          test "$(ls "$RUNNER_TEMP"/themes/*.ReaperThemeZip | wc -l)" = 16
           test -f "$RUNNER_TEMP/themes/NIRUX Vintage (Noir).ReaperThemeZip"
           test -f "$RUNNER_TEMP/themes/NIRUX Studio (Carl Larsson).ReaperThemeZip"
+          test -f "$RUNNER_TEMP/themes/NIRUX Studio Wood (Noir).ReaperThemeZip"
       - name: Install into a temporary home
         run: |
           T=$(mktemp -d)
@@ -43,7 +44,9 @@ jobs:
           test -f "$C/ColorThemes/NIRUX.ReaperThemeZip"
           test -f "$C/ColorThemes/NIRUX Vintage.ReaperThemeZip"
           test -f "$C/ColorThemes/NIRUX Studio.ReaperThemeZip"
+          test -f "$C/ColorThemes/NIRUX Studio Wood.ReaperThemeZip"
           test -f "$C/Scripts/NIRUX/NIRUX - Load NIRUX Studio theme.lua"
+          test -f "$C/Scripts/NIRUX/NIRUX - Load NIRUX Studio Wood theme.lua"
           test -f "$C/Effects/NIRUX/niruvu.jsfx"
           test -f "$C/Scripts/NIRUX/NIRUX - Toggle NIRUVU on selected tracks.lua"
           head -1 "$C/libSwell-user.colortheme" | grep -q 'made by nirux-reapertheme'
@@ -55,6 +58,8 @@ jobs:
           test ! -e "$C/ColorThemes/NIRUX.ReaperThemeZip"
           test ! -e "$C/ColorThemes/NIRUX Vintage.ReaperThemeZip"
           test ! -e "$C/ColorThemes/NIRUX Studio.ReaperThemeZip"
+          test ! -e "$C/ColorThemes/NIRUX Studio Wood.ReaperThemeZip"
+          test ! -e "$C/Scripts/NIRUX/NIRUX - Load NIRUX Studio Wood theme.lua"
           test ! -e "$C/Scripts/NIRUX/NIRUX - Load NIRUX Studio theme.lua"
           test ! -e "$C/Effects/NIRUX/niruvu.jsfx"
           test "$(cat "$C/libSwell-user.colortheme")" = 'menu_bg #123456'

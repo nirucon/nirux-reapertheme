@@ -7,7 +7,7 @@ your NIRUX theme (Niru Noir, Nord, Satie, Carl Larsson and the rest, with
 your appearance.toml overrides), so REAPER, the desktop and the plugins
 look like one family.
 
-**Status: 0.3.2** · Part of the [NIRUX](https://github.com/nirucon/nirux) suite · [MIT License](LICENSE)
+**Status: 0.4.0** · Part of the [NIRUX](https://github.com/nirucon/nirux) suite · [MIT License](LICENSE)
 
 ![NIRUX theme in Niru Noir](docs/screenshots/noir-arrange.png)
 
@@ -23,7 +23,7 @@ view, grid, items and waveforms, MIDI editor, envelopes, markers and
 regions, selection, cursors, meters, routing) and the fonts, and packs it
 all as a `.ReaperThemeZip`.
 
-Three versions, all installed:
+Four versions, all installed:
 
 - **NIRUX**: the track and mixer meters are the plugins' amber LED meters.
 - **NIRUX Vintage**: the same theme with the track and mixer meters as
@@ -31,6 +31,9 @@ Three versions, all installed:
   level and a red band over 0 dB.
 - **NIRUX Studio**: the modern one. Flat and calm, in the same NIRUX
   colours (see [NIRUX Studio](#nirux-studio) below).
+- **NIRUX Studio Wood**: NIRUX Studio with a little wood, like the wooden
+  cheeks of the NIRUX AUDIO plugins (see
+  [NIRUX Studio Wood](#nirux-studio-wood) below).
 
 With them comes **NIRUVU**, a needle VU meter as a JSFX effect that you
 can show in any mixer strip or track panel (see below), and the colours
@@ -108,6 +111,44 @@ rounded corners, one pixel separators and generous space.
 
 ![NIRUX Studio in Niru Nord, NIRUVU in two mixer strips](docs/screenshots/studio-nord-mixer.png)
 
+## NIRUX Studio Wood
+
+NIRUX Studio Wood is NIRUX Studio with a little wood, the way studio
+hardware sits between wooden end cheeks. Everything else is NIRUX Studio
+as it is.
+
+![NIRUX Studio Wood in walnut, Niru Noir](docs/screenshots/studio-wood-walnut-noir-arrange.png)
+
+- **Where the wood is.** Narrow cheeks at both ends of the transport,
+  cheeks on both sides of the master strip in the mixer (the end of a
+  console) and a thin rail under the name of each mixer strip. Buttons,
+  knobs, meters, the toolbar, the MIDI editor and the arrange view have no
+  wood, and neither have the track panels: their left edge is the track
+  colour.
+- **The plugins' wood.** The wood is drawn by the NIRUX AUDIO kit, the same
+  engine that draws the plugins' cheeks, and it is walnut or ebony as the
+  plugins' setting says: `cheeks = "walnut"`, `"ebony"` or `"off"` in
+  `~/.config/nirux-audio/config.toml`, or in NIRUSETTINGS (Studio, NIRUX
+  AUDIO plugins). The theme reads the setting when it is built (`install`,
+  or NIRUX on a theme change or an update); run `nirux-reapertheme install`
+  after you change it. With `"off"` NIRUX Studio Wood looks exactly like
+  NIRUX Studio. `--wood walnut|ebony|off` chooses for one build.
+- **Made for stretching.** REAPER stretches its pictures to fit, so the
+  wood is straight grain that runs the way a part is stretched, without
+  knots or screws: the cheeks run down, the rail runs along. In the NIRUX
+  layout the transport keeps a cheek's width free at each end and the
+  master strip is two cheeks wider, at 100, 150 and 200 %. In a local
+  Reapertips layout every element stays where it is and the wood goes only
+  where the layout's pictures leave room for it.
+
+| Mixer, walnut, Niru Noir | Mixer, ebony, Niru Noir |
+| --- | --- |
+| ![Walnut](docs/screenshots/studio-wood-walnut-noir-mixer.png) | ![Ebony](docs/screenshots/studio-wood-ebony-noir-mixer.png) |
+
+| Ebony, Niru Noir | Walnut, Niru Carl Larsson |
+| --- | --- |
+| ![Ebony](docs/screenshots/studio-wood-ebony-noir-arrange.png) | ![Carl Larsson](docs/screenshots/studio-wood-walnut-carl-larsson-mixer.png) |
+
 ## Install
 
 NIRUX installs the prebuilt bundle from the GitHub release
@@ -142,26 +183,28 @@ every REAPER it finds (`~/.config/REAPER` and the portable
 `~/.local/opt/reaper`, each that has a `reaper.ini`):
 
 - `ColorThemes/NIRUX.ReaperThemeZip`, `ColorThemes/NIRUX
-  Vintage.ReaperThemeZip` and `ColorThemes/NIRUX Studio.ReaperThemeZip`
-  (your current NIRUX theme);
+  Vintage.ReaperThemeZip`, `ColorThemes/NIRUX Studio.ReaperThemeZip` and
+  `ColorThemes/NIRUX Studio Wood.ReaperThemeZip` (your current NIRUX
+  theme);
 - `Effects/NIRUX/niruvu.jsfx`, the NIRUVU meter;
 - `Scripts/NIRUX/`: `NIRUX - Load NIRUX theme.lua`, `NIRUX - Load NIRUX
-  Vintage theme.lua`, `NIRUX - Load NIRUX Studio theme.lua` and the three
-  NIRUVU scripts;
+  Vintage theme.lua`, `NIRUX - Load NIRUX Studio theme.lua`, `NIRUX - Load
+  NIRUX Studio Wood theme.lua` and the three NIRUVU scripts;
 - `libSwell-user.colortheme`, the colours of menus and dialogs (see below).
 
 Then choose a theme in REAPER with **Options > Themes > NIRUX** (or NIRUX
-Vintage, or NIRUX Studio), run a loader script from the action list, or
-close REAPER and run `nirux-reapertheme apply` (`--variant vintage` or
-`--variant studio` for the other two).
+Vintage, NIRUX Studio or NIRUX Studio Wood), run a loader script from the
+action list, or close REAPER and run `nirux-reapertheme apply`
+(`--variant vintage`, `--variant studio` or `--variant studio-wood` for the
+other three).
 `./install.sh --apply` does that last step for you. `./uninstall.sh`
 removes all of it again; other themes are never touched.
 
 ## Use
 
 ```
-nirux-reapertheme install [--theme T] [--variant V] [--layout L] [--apply]
-nirux-reapertheme build   [--theme T] [--variant V] [--layout L] [--out DIR] [--from PATH]
+nirux-reapertheme install [--theme T] [--variant V] [--wood W] [--layout L] [--apply]
+nirux-reapertheme build   [--theme T] [--variant V] [--wood W] [--layout L] [--out DIR] [--from PATH]
 nirux-reapertheme apply   [--theme T] [--variant V]
 nirux-reapertheme status  [--json]
 ```
@@ -169,15 +212,17 @@ nirux-reapertheme status  [--json]
 - `--theme`: `current` (the default: your NIRUX theme, resolved like the
   plugins do), `noir`, `nord`, `satie`, `carl-larsson`, or another NIRUX
   theme. `build --theme all` builds the four.
-- `--variant`: `standard`, `vintage`, `studio` or `all`. `build` and
-  `install` make all three by default; `apply` takes `standard` unless you
-  say `vintage` or `studio`.
+- `--variant`: `standard`, `vintage`, `studio`, `studio-wood` or `all`.
+  `build` and `install` make all four by default; `apply` takes `standard`
+  unless you say `vintage`, `studio` or `studio-wood`.
+- `--wood`: the wood of NIRUX Studio Wood: `setting` (the default: the
+  NIRUX AUDIO plugins' `cheeks` setting), `walnut`, `ebony` or `off`.
 - `--layout`: `auto` (the default: Reapertips when it is installed, else
   NIRUX), `reapertips` or `nirux`.
-- `install` writes `NIRUX.ReaperThemeZip`, `NIRUX Vintage.ReaperThemeZip`
-  and `NIRUX Studio.ReaperThemeZip` for `--theme current` and `NIRUX
-  (Noir).ReaperThemeZip`, `NIRUX Studio (Noir).ReaperThemeZip` and so on for
-  a named theme, plus NIRUVU, the scripts and the menu colours. Other
+- `install` writes `NIRUX.ReaperThemeZip`, `NIRUX Vintage.ReaperThemeZip`,
+  `NIRUX Studio.ReaperThemeZip` and `NIRUX Studio Wood.ReaperThemeZip` for
+  `--theme current` and `NIRUX (Noir).ReaperThemeZip`, `NIRUX Studio
+  (Noir).ReaperThemeZip` and so on for a named theme, plus NIRUVU, the scripts and the menu colours. Other
   themes are never written.
 - `apply` makes the theme REAPER's theme at the next start (`lastthemefn5`
   in `reaper.ini`). It refuses while REAPER runs, because REAPER writes the
@@ -226,7 +271,7 @@ On Linux, REAPER's menus, menu bar, dialogs, lists, edit fields and buttons
 are drawn by SWELL, which takes its colours from `libSwell.colortheme` next
 to REAPER and then from `libSwell-user.colortheme` in REAPER's resource
 folder. `install` writes that second file in the NIRUX colours (one file
-for all three versions of the theme, since REAPER reads it only at start
+for all four versions of the theme, since REAPER reads it only at start
 and not per theme; tooltips are the plugins' LCD), and NIRUX rewrites it on
 a theme change. REAPER reads it when it starts.
 
@@ -245,7 +290,8 @@ If you already have a `libSwell-user.colortheme` of your own, it is kept as
 - `src/draw` draws a picture by what its name says it is, at the size and
   with the pink and yellow stretch markers of the picture it replaces.
   `src/draw/studio.rs` is NIRUX Studio's drawing and `src/draw/vicons.rs`
-  its line icons.
+  its line icons; `src/draw/wood.rs` is the wood of NIRUX Studio Wood,
+  drawn with the kit's cheeks (`niruaudio::gui::cheeks`).
   Pictures it has no drawing for (the long tail of toolbar icons in a local
   layout) are repainted pixel by pixel into NIRUX colours on a coarse pixel
   grid.

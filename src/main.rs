@@ -1,4 +1,6 @@
 //! nirux-reapertheme: build, install and select the NIRUX theme for REAPER.
+use niruaudio::gui::cheeks::Wood;
+use nirux_reapertheme::draw::wood;
 use nirux_reapertheme::generate::{self, Layout, Theme, Variant};
 use nirux_reapertheme::install;
 use nirux_reapertheme::local;
@@ -13,8 +15,8 @@ const VERSION: &str = env!("CARGO_PKG_VERSION");
 const HELP: &str = "nirux-reapertheme: the NIRUX theme for REAPER
 
 Usage:
-  nirux-reapertheme build   [--theme T] [--variant V] [--layout L] [--out DIR] [--from PATH]
-  nirux-reapertheme install [--theme T] [--variant V] [--layout L] [--resource DIR] [--apply] [--quiet]
+  nirux-reapertheme build   [--theme T] [--variant V] [--wood W] [--layout L] [--out DIR] [--from PATH]
+  nirux-reapertheme install [--theme T] [--variant V] [--wood W] [--layout L] [--resource DIR] [--apply] [--quiet]
   nirux-reapertheme apply   [--theme T] [--variant V] [--resource DIR]
   nirux-reapertheme status  [--json]
 
@@ -24,8 +26,13 @@ Options:
                  build also takes all
   --variant V    standard (the plugins' look and amber meters), vintage
                  (the track and mixer meters as backlit VU faces), studio
-                 (flat, matte and modern) or all (the default for build
-                 and install; apply takes standard by default)
+                 (flat, matte and modern), studio-wood (studio with narrow
+                 wood cheeks like the NIRUX AUDIO plugins) or all (the
+                 default for build and install; apply takes standard by
+                 default)
+  --wood W       the wood of studio-wood: setting (the default: the NIRUX
+                 AUDIO plugins' cheeks setting), walnut, ebony or off (off
+                 draws it like studio)
   --layout L     auto (the default): the layout of an installed Reapertips
                  theme when there is one, else the NIRUX layout;
                  reapertips; nirux
@@ -36,8 +43,9 @@ Options:
   --apply        also make it REAPER's theme (only while REAPER is closed)
   --quiet        print only errors
 
-install puts NIRUX.ReaperThemeZip, NIRUX Vintage.ReaperThemeZip and
-NIRUX Studio.ReaperThemeZip (--theme current; NIRUX (Noir).ReaperThemeZip
+install puts NIRUX.ReaperThemeZip, NIRUX Vintage.ReaperThemeZip,
+NIRUX Studio.ReaperThemeZip and NIRUX Studio Wood.ReaperThemeZip
+(--theme current; NIRUX (Noir).ReaperThemeZip
 and so on for a named theme)
 into ColorThemes, the NIRUVU needle VU meter into Effects/NIRUX, the NIRUX
 scripts into Scripts/NIRUX and the colours of menus and dialogs into
@@ -50,6 +58,8 @@ struct Args {
     theme: String,
     layout: Layout,
     variant: Option<String>,
+    /// Some(wood) from --wood, None for the shared setting.
+    wood: Option<Option<Wood>>,
     out: PathBuf,
     from: Option<PathBuf>,
     resource: Option<PathBuf>,
@@ -65,6 +75,7 @@ fn parse() -> Result<Args, String> {
         theme: "current".into(),
         layout: Layout::Auto,
         variant: None,
+        wood: None,
         out: PathBuf::from("dist"),
         from: None,
         resource: None,
@@ -82,6 +93,7 @@ fn parse() -> Result<Args, String> {
                 Variant::parse(&v)?;
                 a.variant = Some(v);
             }
+            "--wood" => a.wood = wood::parse(&val("--wood")?)?,
             "--out" => a.out = PathBuf::from(val("--out")?),
             "--from" => a.from = Some(PathBuf::from(val("--from")?)),
             "--resource" => a.resource = Some(PathBuf::from(val("--resource")?)),
@@ -154,7 +166,7 @@ fn cmd_build(a: &Args) -> Result<(), String> {
     for choice in choices(&a.theme, true)? {
         let base = Pal::resolve(&choice);
         for v in variants(a, "all") {
-            let p = v.apply(&base);
+            let p = v.apply_wood(&base, a.wood);
             let t = build_one(&p, a.layout, src.as_deref())?;
             let dst = a.out.join(t.file_name());
             std::fs::write(&dst, t.zip()).map_err(|e| format!("{}: {e}", dst.display()))?;
@@ -195,7 +207,7 @@ fn cmd_install(a: &Args) -> Result<(), String> {
         let err = |e: std::io::Error| format!("{}: {e}", r.display());
         let mut first: Option<(PathBuf, String)> = None;
         for v in &vs {
-            let p = v.apply(&base);
+            let p = v.apply_wood(&base, a.wood);
             let t = build_one(&p, a.layout, src.as_deref())?;
             let dst = install::install_theme(r, &t.file_name(), &t.zip()).map_err(err)?;
             if !a.quiet {
@@ -272,7 +284,7 @@ fn cmd_install(a: &Args) -> Result<(), String> {
 fn cmd_apply(a: &Args) -> Result<(), String> {
     let v = variants(a, "standard");
     if v.len() != 1 {
-        return Err("apply takes one variant: standard, vintage or studio".into());
+        return Err("apply takes one variant: standard, vintage, studio or studio-wood".into());
     }
     let p = v[0].apply(&Pal::resolve(&Choice::parse(&a.theme)?));
     let (name, _) = generate::names(&p);

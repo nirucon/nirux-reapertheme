@@ -161,8 +161,8 @@ dependencies = [
 
 [[package]]
 name = "niruaudio"
-version = "0.8.0"
-source = "git+https://github.com/nirucon/nirux-audio?tag=v0.8.0#d1cbd7587d7ea8f81c2722ebdafb08232c81e70d"
+version = "0.26.0"
+source = "git+https://github.com/nirucon/nirux-audio?tag=v0.26.0#90c8a640b4563d1d9d6df0774fcf9354c6c51b5b"
 dependencies = [
  "ab_glyph",
  "clap-sys",
@@ -175,7 +175,7 @@ dependencies = [
 
 [[package]]
 name = "nirux-reapertheme"
-version = "0.3.2"
+version = "0.4.0"
 dependencies = [
  "miniz_oxide 0.8.9",
  "niruaudio",

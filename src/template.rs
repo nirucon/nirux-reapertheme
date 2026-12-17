@@ -137,6 +137,29 @@ impl Frame {
         (any(&f.top) || any(&f.left) || any(&f.bottom) || any(&f.right)).then_some(f)
     }
 
+    /// A classic frame for a `w` x `h` picture (markers included) whose
+    /// parts `fixed` from each side are not stretched and which reaches
+    /// nowhere outside its element.
+    pub fn with_fixed(w: u32, h: u32, fixed: Sides) -> Frame {
+        // The corner pixel and then `n` pink pixels from the start.
+        let head = |len: u32, n: u32| -> Vec<Mark> {
+            (0..len)
+                .map(|i| if i <= n { Mark::Pink } else { Mark::None })
+                .collect()
+        };
+        let tail = |len: u32, n: u32| {
+            let mut v = head(len, n);
+            v.reverse();
+            v
+        };
+        Frame {
+            top: head(w, fixed.l),
+            left: head(h, fixed.t),
+            bottom: tail(w, fixed.r),
+            right: tail(h, fixed.b),
+        }
+    }
+
     /// True for the classic frame whose top left pixel is a marker: its
     /// runs from the corners are stretch and extent margins.
     pub fn classic(&self) -> bool {

@@ -6,6 +6,7 @@ pub mod parts;
 pub mod remap;
 pub mod studio;
 pub mod vicons;
+pub mod wood;
 
 use crate::palette::Pal;
 use crate::template::Template;

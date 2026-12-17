@@ -3,6 +3,7 @@
 //! theme with the appearance.toml overrides, Omarchy outside NIRUX, Niru
 //! Noir as the fallback) and derives the deck palette; this module adds
 //! the colours REAPER needs on top of it.
+use niruaudio::gui::cheeks::Wood;
 use niruaudio::gui::theme::{self, Palette, Rgb, ThemeColors, BUILTINS};
 
 /// A theme choice on the command line.
@@ -84,6 +85,10 @@ pub struct Pal {
     pub vintage: bool,
     /// The Studio variant: flat, matte and modern (see `studio`).
     pub studio: bool,
+    /// NIRUX Studio Wood: Studio with sparse wood (see `studio_wood`).
+    pub studio_wood: bool,
+    /// The wood of Studio Wood, None for no wood ("off").
+    pub wood: Option<Wood>,
 }
 
 /// The fixed signal colours of NIRUX Studio: the meter gradient from
@@ -195,6 +200,8 @@ impl Pal {
             cool,
             vintage: false,
             studio: false,
+            studio_wood: false,
+            wood: None,
         }
     }
 
@@ -242,6 +249,17 @@ impl Pal {
         self.solo = YELLOW;
         self.mute = ORANGE;
         self
+    }
+
+    /// NIRUX Studio Wood: NIRUX Studio with narrow wood cheeks at the ends
+    /// of the transport and the master strip and a thin wood rail under
+    /// each mixer strip's name, in the wood of the NIRUX AUDIO plugins'
+    /// cheeks. With `None` ("off") it is drawn exactly like Studio.
+    pub fn studio_wood(self, wood: Option<Wood>) -> Pal {
+        let mut p = self.studio();
+        p.studio_wood = true;
+        p.wood = wood;
+        p
     }
 
     /// The palette for a choice.
