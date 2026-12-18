@@ -89,6 +89,9 @@ pub struct Pal {
     pub studio_wood: bool,
     /// The wood of Studio Wood, None for no wood ("off").
     pub wood: Option<Wood>,
+    /// Built from a local (Reapertips) layout: Studio Wood keeps its wood
+    /// out of the places that layout fills (see `draw::wood`).
+    pub local_layout: bool,
 }
 
 /// The fixed signal colours of NIRUX Studio: the meter gradient from
@@ -202,6 +205,7 @@ impl Pal {
             studio: false,
             studio_wood: false,
             wood: None,
+            local_layout: false,
         }
     }
 

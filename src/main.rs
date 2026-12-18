@@ -7,6 +7,7 @@ use nirux_reapertheme::local;
 use nirux_reapertheme::niruvu;
 use nirux_reapertheme::palette::{Choice, Pal, THEMES};
 use nirux_reapertheme::swell;
+use nirux_reapertheme::sync;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
@@ -18,6 +19,7 @@ Usage:
   nirux-reapertheme build   [--theme T] [--variant V] [--wood W] [--layout L] [--out DIR] [--from PATH]
   nirux-reapertheme install [--theme T] [--variant V] [--wood W] [--layout L] [--resource DIR] [--apply] [--quiet]
   nirux-reapertheme apply   [--theme T] [--variant V] [--resource DIR]
+  nirux-reapertheme sync-wood [--wood W] [--resource DIR] [--quiet]
   nirux-reapertheme status  [--json]
 
 Options:
@@ -51,7 +53,14 @@ into ColorThemes, the NIRUVU needle VU meter into Effects/NIRUX, the NIRUX
 scripts into Scripts/NIRUX and the colours of menus and dialogs into
 libSwell-user.colortheme (a file of your own is backed up first). Other
 themes are never changed. A theme built from a Reapertips layout is for
-your own use: it stays on this computer.";
+your own use: it stays on this computer.
+
+sync-wood builds the installed NIRUX Studio Wood themes again whose wood
+is not the NIRUX AUDIO plugins' cheeks setting (or --wood), each with the
+theme and layout it was built with. It writes only those theme files and
+never touches REAPER: a running REAPER shows the new wood when the theme
+is loaded again (Options > Themes) or after a restart, and a notification
+says so. NIRUSETTINGS runs it when you change the cheeks setting.";
 
 struct Args {
     cmd: String,
@@ -309,6 +318,73 @@ fn cmd_apply(a: &Args) -> Result<(), String> {
     Ok(())
 }
 
+/// Rebuild the installed NIRUX Studio Wood themes whose wood is not the
+/// setting (see `sync`). Never touches REAPER or any other file.
+fn cmd_sync_wood(a: &Args) -> Result<(), String> {
+    let want = a.wood.unwrap_or_else(wood::setting);
+    let dirs = resources(a);
+    let done = sync::sync_wood(&dirs, want);
+    let rebuilt: Vec<&Path> = done
+        .iter()
+        .filter(|o| matches!(o, sync::Outcome::Rebuilt { .. }))
+        .map(|o| o.path())
+        .collect();
+    if !a.quiet {
+        if done.is_empty() {
+            println!("No NIRUX Studio Wood theme installed: nothing to do.");
+        }
+        for o in &done {
+            match o {
+                sync::Outcome::Rebuilt { path, from, to } => {
+                    println!("✓ {} ({from} -> {to})", path.display())
+                }
+                sync::Outcome::Unchanged { path, wood } => {
+                    println!("  {} is already {wood}", path.display())
+                }
+                sync::Outcome::Skipped { path, why } => {
+                    println!("  {} left as it is: {why}", path.display())
+                }
+            }
+        }
+    }
+    if rebuilt.is_empty() || !install::reaper_running() {
+        return Ok(());
+    }
+    // REAPER keeps the theme it loaded: say when it shows the new wood.
+    // Only when the theme REAPER uses is one of them (or unknown).
+    let in_use = dirs.iter().any(|r| match install::current_theme(r) {
+        None => true,
+        Some(t) if t.is_empty() => true,
+        Some(t) => rebuilt.iter().any(|p| {
+            let name = p.file_name().unwrap_or_default().to_string_lossy();
+            Path::new(&t) == *p || t.ends_with(&format!("/{name}")) || t == name
+        }),
+    });
+    let what = match want {
+        Some(w) => format!("{} wood", wood::word(Some(w))),
+        None => "no wood".to_string(),
+    };
+    let body = "REAPER shows the new wood the next time the theme is loaded (Options > Themes, or the action NIRUX - Load NIRUX Studio Wood theme) or after a restart.";
+    if !a.quiet {
+        println!("REAPER is running. {body}");
+    }
+    if in_use {
+        notify(&format!("NIRUX Studio Wood: {what}"), body);
+    }
+    Ok(())
+}
+
+/// A desktop notification through notify-send, when there is one. Not
+/// waited for: a missing notification service must not hold this up.
+fn notify(summary: &str, body: &str) {
+    let _ = std::process::Command::new("notify-send")
+        .args(["--app-name=NIRUX REAPER theme", summary, body])
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .spawn();
+}
+
 fn json_str(s: &str) -> String {
     let mut o = String::from("\"");
     for c in s.chars() {
@@ -531,6 +607,7 @@ fn main() -> ExitCode {
         "build" => cmd_build(&a),
         "install" => cmd_install(&a),
         "apply" => cmd_apply(&a),
+        "sync-wood" => cmd_sync_wood(&a),
         "status" => cmd_status(&a),
         "version" => {
             println!("nirux-reapertheme {VERSION}");

@@ -443,7 +443,7 @@ pub fn fallback_templates_for(p: &Pal) -> Vec<Template> {
         draw::studio::adapt_templates(&mut list);
     }
     if has_wood(p) {
-        draw::wood::adapt_templates(&mut list, &["", "150/", "200/"]);
+        draw::wood::adapt_templates(&mut list, &["", "150/", "200/"], false);
     }
     list
 }
@@ -536,6 +536,10 @@ pub fn build_nirux(p: &Pal) -> Theme {
 /// The theme with the layout of an installed Reapertips theme, built on
 /// this computer from that theme's own layout and picture list.
 pub fn build_local(p: &Pal, src: &Source) -> Result<Theme, String> {
+    let p = &Pal {
+        local_layout: true,
+        ..p.clone()
+    };
     let (name, folder) = names(p);
     let mut list = Vec::new();
     let mut pictures = HashMap::new();
@@ -558,7 +562,7 @@ pub fn build_local(p: &Pal, src: &Source) -> Result<Theme, String> {
         // pictures are filled in only beside ones it has.
         let has = |d: &str| list.iter().any(|t| t.path.starts_with(d));
         let scales: Vec<&str> = ["150/", "200/"].into_iter().filter(|d| has(d)).collect();
-        draw::wood::adapt_templates(&mut list, &scales);
+        draw::wood::adapt_templates(&mut list, &scales, true);
     }
     // The source's colour keys REAPER 7 does not list keep a mapped value.
     let known: std::collections::HashSet<String> =

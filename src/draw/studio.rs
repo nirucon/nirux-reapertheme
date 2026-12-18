@@ -1090,9 +1090,19 @@ impl Draw<'_> {
         if n.contains("idxbg") {
             // The number sits on the panel; a selected mixer strip marks
             // its number with a soft accent chip.
+            // Studio Wood in a local layout: a rail at the top, the chip
+            // below it.
+            let rail = self.idx_rail();
             if sel && n.starts_with("mcp") {
-                let r = e.shrink((2.0 * s).round());
+                let mut r = e.shrink((2.0 * s).round());
+                if let Some(w) = rail {
+                    let top = w.bottom() + (1.0 * s).round();
+                    r = R::new(r.x, top.max(r.y), r.w, (r.bottom() - top.max(r.y)).max(1.0));
+                }
                 c.rrect(r, 3.0 * s, k.accent, 0.24);
+            }
+            if rail.is_some() {
+                self.studio_wood(c);
             }
             return;
         }

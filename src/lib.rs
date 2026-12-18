@@ -9,5 +9,6 @@ pub mod local;
 pub mod niruvu;
 pub mod palette;
 pub mod swell;
+pub mod sync;
 pub mod template;
 pub mod zip;

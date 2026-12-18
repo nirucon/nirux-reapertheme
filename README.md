@@ -7,7 +7,7 @@ your NIRUX theme (Niru Noir, Nord, Satie, Carl Larsson and the rest, with
 your appearance.toml overrides), so REAPER, the desktop and the plugins
 look like one family.
 
-**Status: 0.4.0** · Part of the [NIRUX](https://github.com/nirucon/nirux) suite · [MIT License](LICENSE)
+**Status: 0.5.0** · Part of the [NIRUX](https://github.com/nirucon/nirux) suite · [MIT License](LICENSE)
 
 ![NIRUX theme in Niru Noir](docs/screenshots/noir-arrange.png)
 
@@ -129,17 +129,35 @@ as it is.
   engine that draws the plugins' cheeks, and it is walnut or ebony as the
   plugins' setting says: `cheeks = "walnut"`, `"ebony"` or `"off"` in
   `~/.config/nirux-audio/config.toml`, or in NIRUSETTINGS (Studio, NIRUX
-  AUDIO plugins). The theme reads the setting when it is built (`install`,
-  or NIRUX on a theme change or an update); run `nirux-reapertheme install`
-  after you change it. With `"off"` NIRUX Studio Wood looks exactly like
-  NIRUX Studio. `--wood walnut|ebony|off` chooses for one build.
+  AUDIO plugins). When you change it in NIRUSETTINGS, the installed NIRUX
+  Studio Wood themes are built again in the new wood at once
+  (`nirux-reapertheme sync-wood`, see below); after editing the file by
+  hand, run `nirux-reapertheme sync-wood` yourself. NIRUX also builds the
+  themes again on a theme change and on updates. With `"off"` NIRUX Studio
+  Wood looks exactly like NIRUX Studio. `--wood walnut|ebony|off` chooses
+  for one build.
+- **When the wood changes.** `nirux-reapertheme sync-wood` builds every
+  installed NIRUX Studio Wood theme again whose wood is not the setting,
+  with the NIRUX theme and layout it was built with. It writes only those
+  theme files: no other theme, script, effect, `reaper.ini` or menu colour
+  file, and it never starts, stops or signals REAPER. A running REAPER
+  keeps the theme it has loaded, so you get a notification: REAPER shows
+  the new wood the next time the theme is loaded (Options > Themes, or the
+  action *NIRUX - Load NIRUX Studio Wood theme*) or after a restart.
 - **Made for stretching.** REAPER stretches its pictures to fit, so the
   wood is straight grain that runs the way a part is stretched, without
   knots or screws: the cheeks run down, the rail runs along. In the NIRUX
   layout the transport keeps a cheek's width free at each end and the
-  master strip is two cheeks wider, at 100, 150 and 200 %. In a local
-  Reapertips layout every element stays where it is and the wood goes only
-  where the layout's pictures leave room for it.
+  master strip is two cheeks wider, at 100, 150 and 200 %.
+- **In your Reapertips layout.** Every element stays where it is and the
+  wood never covers one. The layout puts the master meter, the volume
+  value and the menu button right at the left edge of the master strip,
+  so the master strip has one narrow cheek, on its right side only, in
+  the margin the layout leaves free there. The layout shows no name field
+  in the mixer, so the rail runs at the top of the track number field,
+  right under the name. The transport cheeks are the same as in the NIRUX
+  layout. (The screenshots here show the NIRUX layout; a theme built from
+  Reapertips stays on your computer.)
 
 | Mixer, walnut, Niru Noir | Mixer, ebony, Niru Noir |
 | --- | --- |
@@ -206,6 +224,7 @@ removes all of it again; other themes are never touched.
 nirux-reapertheme install [--theme T] [--variant V] [--wood W] [--layout L] [--apply]
 nirux-reapertheme build   [--theme T] [--variant V] [--wood W] [--layout L] [--out DIR] [--from PATH]
 nirux-reapertheme apply   [--theme T] [--variant V]
+nirux-reapertheme sync-wood [--wood W]
 nirux-reapertheme status  [--json]
 ```
 
@@ -229,6 +248,11 @@ nirux-reapertheme status  [--json]
   file when it quits; the old file is kept as
   `reaper.ini.nirux-reapertheme.bak`. While REAPER runs, load the theme with
   Options > Themes or the NIRUX script.
+- `sync-wood` builds the installed NIRUX Studio Wood themes again in the
+  wood of the `cheeks` setting (or `--wood`), each with its own theme and
+  layout, and writes nothing else (see
+  [NIRUX Studio Wood](#nirux-studio-wood)). NIRUSETTINGS runs it when the
+  setting changes.
 - `status` shows the NIRUX theme in use, the REAPER folders, whether
   Reapertips is there, the NIRUX themes installed (with their variant), the
   one REAPER uses, NIRUVU and the state of the menu colours.

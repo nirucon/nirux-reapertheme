@@ -22,6 +22,11 @@ pub const TRANSPORT: f32 = 12.0;
 pub const MASTER: f32 = 8.0;
 /// The height of the rail under the name of a mixer strip.
 pub const RAIL: f32 = 3.0;
+/// The master strip's cheek in a local (Reapertips) layout: only on its
+/// right side and narrower, in the free margin that layout leaves there
+/// (its meter, value and menu button reach the left edge, its buttons end
+/// 7 pixels before the right one).
+pub const LOCAL_MASTER: f32 = 5.0;
 
 /// The wood the plugins show: the shared NIRUX AUDIO setting.
 pub fn setting() -> Option<Wood> {
@@ -111,8 +116,11 @@ const PIECE_MASTER: &str = "nirux-reapertheme master";
 const PIECE_STRIP: &str = "nirux-reapertheme strip";
 
 /// The pictures that carry wood, at one scale: (name, content width,
-/// content height, fixed margins), all in device pixels.
-fn shapes(s: f32) -> Vec<(&'static str, u32, u32, Sides)> {
+/// content height, fixed margins), all in device pixels. A local layout
+/// (`local`) gets a right-only master cheek and no name field rail: the
+/// Reapertips layout shows no mixer name field, so its rail goes on the
+/// track number field instead, which that layout frames itself.
+fn shapes(s: f32, local: bool) -> Vec<(&'static str, u32, u32, Sides)> {
     let px = |v: f32| (v * s).round().max(1.0) as u32;
     let cheek = |w: u32| Sides {
         l: w,
@@ -130,6 +138,20 @@ fn shapes(s: f32) -> Vec<(&'static str, u32, u32, Sides)> {
         r: corner,
         b: px(RAIL) + corner,
     };
+    if local {
+        let master = Sides {
+            l: 1,
+            t: 1,
+            r: px(LOCAL_MASTER),
+            b: 1,
+        };
+        let mw = master.l + master.r + 6;
+        return vec![
+            ("transport_bg", 2 * ct + 6, 6, cheek(ct)),
+            ("mcp_mainbg", mw, 6, master),
+            ("mcp_mainbgsel", mw, 6, master),
+        ];
+    }
     vec![
         ("transport_bg", 2 * ct + 6, 6, cheek(ct)),
         ("mcp_mainbg", 2 * cm + 6, 6, cheek(cm)),
@@ -164,15 +186,15 @@ fn plain(t: &Template) -> bool {
 /// stretches them along the grain. Pictures a layout already frames with
 /// room for the wood keep their geometry. `scales` are the folders to
 /// fill in where the layout has no picture of its own ("" for 100 %,
-/// "150/", "200/").
-pub fn adapt_templates(list: &mut Vec<Template>, scales: &[&str]) {
-    let open: Vec<&str> = shapes(1.0)
+/// "150/", "200/"). `local` is a local (Reapertips) layout (see `shapes`).
+pub fn adapt_templates(list: &mut Vec<Template>, scales: &[&str], local: bool) {
+    let open: Vec<&str> = shapes(1.0, local)
         .into_iter()
         .map(|(name, ..)| name)
         .filter(|name| base_plain(list, name))
         .collect();
     for (dir, s) in [("", 1.0f32), ("150/", 1.5), ("200/", 2.0)] {
-        for (name, w, h, fixed) in shapes(s) {
+        for (name, w, h, fixed) in shapes(s, local) {
             let at = list
                 .iter()
                 .position(|t| t.path.eq_ignore_ascii_case(&format!("{dir}{name}")));
@@ -229,7 +251,33 @@ impl Draw<'_> {
             return true;
         }
         if n == "mcp_mainbg" || n == "mcp_mainbgsel" {
-            cheeks(c, px(MASTER), PIECE_MASTER);
+            if self.p.local_layout {
+                // The layout's meter and value reach the strip's left
+                // edge: a narrow cheek on the right only.
+                let r = px(LOCAL_MASTER).min(fx.r as f32);
+                if r < 2.0 {
+                    return false;
+                }
+                cheek(
+                    c,
+                    wood,
+                    PIECE_MASTER,
+                    true,
+                    s,
+                    R::new(e.right() - r, e.y, r, e.h),
+                );
+            } else {
+                cheeks(c, px(MASTER), PIECE_MASTER);
+            }
+            return true;
+        }
+        if n == "mcp_idxbg" || n == "mcp_idxbg_sel" {
+            // A local layout: the rail at the top of the track number
+            // field, right under the name, where the layout keeps it fixed.
+            let Some(r) = self.idx_rail() else {
+                return false;
+            };
+            rail(c, wood, PIECE_STRIP, s, r);
             return true;
         }
         if n == "mcp_namebg" || n == "mcp_namebg_sel" {
@@ -242,6 +290,25 @@ impl Draw<'_> {
             return true;
         }
         false
+    }
+
+    /// Where a local layout's track number field has its rail: the top
+    /// of the field, when the layout keeps that part fixed (not
+    /// stretched). None in the NIRUX layout (its rail is under the name
+    /// field) and without wood.
+    pub(super) fn idx_rail(&self) -> Option<R> {
+        if !(self.p.local_layout && self.p.studio_wood && self.p.wood.is_some()) {
+            return None;
+        }
+        if !self.name.starts_with("mcp_idxbg") {
+            return None;
+        }
+        let h = (RAIL * self.s).round().max(1.0);
+        if (self.t.fixed().t as f32) < h + 1.0 {
+            return None;
+        }
+        let e = self.element();
+        (e.h > h + 1.0).then(|| R::new(e.x, e.y, e.w, h))
     }
 }
 

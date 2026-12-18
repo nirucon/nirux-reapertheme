@@ -540,6 +540,8 @@ fn studio_wood_in_a_local_layout() {
         ("Tips_imgs/transport_bg.png".into(), picture(200, 67, true)),
         ("Tips_imgs/mcp_mainbg.png".into(), picture(22, 9, false)),
         ("Tips_imgs/mcp_namebg.png".into(), picture(5, 7, true)),
+        ("Tips_imgs/mcp_idxbg.png".into(), idx_picture()),
+        ("Tips_imgs/mcp_idxbg_sel.png".into(), idx_picture()),
         (
             "Tips_imgs/150/track_mute_on.png".into(),
             picture(90, 30, false),
@@ -564,12 +566,284 @@ fn studio_wood_in_a_local_layout() {
     assert_eq!((tb.width(), tb.height()), (200, 67));
     let srcpm = Pixmap::decode_png(&src.images["transport_bg"].clone()).unwrap();
     assert_eq!(Frame::from_pixmap(&tb), Frame::from_pixmap(&srcpm));
-    // The plain master background gets a frame with room for the cheeks,
+    // The plain master background gets a frame with room for one narrow
+    // cheek on the right only (the layout's meter reaches its left edge),
     // and a scaled one beside the layout's own scaled folder.
-    assert!(Frame::from_pixmap(&get("mcp_mainbg")).is_some());
-    assert!(Frame::from_pixmap(&get("150/mcp_mainbg")).is_some());
-    assert!(Frame::from_pixmap(&get("mcp_namebg")).unwrap().fixed().b >= 4);
+    let mb = get("mcp_mainbg");
+    let mf = Frame::from_pixmap(&mb).unwrap().fixed();
+    assert!(mf.l <= 1 && mf.r == 5, "{mf:?}");
+    let mat = |x: u32| mb.pixel(x, mb.height() / 2).unwrap().demultiply();
+    let left = mat(1);
+    let right = mat(mb.width() - 3);
+    assert!(
+        right.red() as i32 > right.blue() as i32 + 15,
+        "walnut {right:?}"
+    );
+    assert!(
+        left.red().abs_diff(left.blue()) < 12,
+        "no wood on the left {left:?}"
+    );
+    assert_eq!(
+        Frame::from_pixmap(&get("150/mcp_mainbg"))
+            .unwrap()
+            .fixed()
+            .r,
+        8
+    );
+    // The layout's name field is not touched: it keeps its own frame and
+    // has no rail (Reapertips shows no mixer name field).
+    let nb = get("mcp_namebg");
+    let nsrc = Pixmap::decode_png(&src.images["mcp_namebg"].clone()).unwrap();
+    assert_eq!(Frame::from_pixmap(&nb), Frame::from_pixmap(&nsrc));
+    assert_eq!((nb.width(), nb.height()), (5, 7));
+    // The rail goes on the track number field instead, at the top of its
+    // fixed part (right under the name), the layout's markers kept.
+    for k in ["mcp_idxbg", "mcp_idxbg_sel"] {
+        let ib = get(k);
+        let isrc = Pixmap::decode_png(&src.images[k].clone()).unwrap();
+        assert_eq!(Frame::from_pixmap(&ib), Frame::from_pixmap(&isrc), "{k}");
+        let px = |x: u32, y: u32| ib.pixel(x, y).unwrap().demultiply();
+        // Element top: the 4 yellow rows above it, then the rail.
+        let y0 = 1 + 4;
+        let rail = px(3, y0);
+        assert_eq!(rail.alpha(), 255, "{k}");
+        assert!(
+            rail.red() as i32 > rail.blue() as i32 + 10,
+            "{k}: walnut {rail:?}"
+        );
+        // One colour along each row, and nothing below it is wood.
+        for x in 1..ib.width() - 1 {
+            assert_eq!(px(x, y0), rail, "{k} ({x})");
+        }
+        let below = px(3, y0 + 8);
+        assert!(
+            !(below.alpha() == 255 && below.red() as i32 > below.blue() as i32 + 10),
+            "{k}"
+        );
+    }
     // Nothing for a scale the layout does not have.
     assert!(!out.contains_key("NIRUX_Studio_Wood_noir/200/mcp_mainbg.png"));
+    // With ebony the same places, and "off" draws no wood at all.
+    let off = Variant::StudioWood.apply_wood(&noir(), Some(None));
+    let t = build_local(&off, &src).unwrap();
+    let oz = zip::read(&t.zip()).unwrap();
+    let studio = Variant::Studio.apply(&noir());
+    let sz = zip::read(&build_local(&studio, &src).unwrap().zip()).unwrap();
+    for (k, v) in &sz {
+        if k.ends_with(".png") {
+            let k2 = k.replace("NIRUX_Studio_noir/", "NIRUX_Studio_Wood_noir/");
+            assert_eq!(oz.get(&k2), Some(v), "{k2}");
+        }
+    }
+    fs::remove_dir_all(&d).unwrap();
+}
+
+/// A track number field framed like Reapertips': 4 rows reaching above
+/// the element (yellow), the top 20 rows of it fixed (pink).
+fn idx_picture() -> Vec<u8> {
+    let (w, h) = (6u32, 46u32);
+    let mut pm = Pixmap::new(w, h).unwrap();
+    pm.fill(Color::from_rgba8(38, 38, 38, 255));
+    let f = Frame {
+        top: (0..w)
+            .map(|x| match x {
+                0 => Mark::Yellow,
+                1 => Mark::Pink,
+                _ => Mark::None,
+            })
+            .collect(),
+        left: (0..h)
+            .map(|y| {
+                if y < 5 {
+                    Mark::Yellow
+                } else if y < 25 {
+                    Mark::Pink
+                } else {
+                    Mark::None
+                }
+            })
+            .collect(),
+        bottom: vec![Mark::None; w as usize],
+        right: vec![Mark::None; h as usize],
+    };
+    f.apply(&mut pm);
+    pm.encode_png().unwrap()
+}
+
+/// Every file under `dir` with its bytes.
+fn snapshot(dir: &std::path::Path) -> BTreeMap<PathBuf, Vec<u8>> {
+    let mut out = BTreeMap::new();
+    let mut stack = vec![dir.to_path_buf()];
+    while let Some(d) = stack.pop() {
+        for e in fs::read_dir(&d).unwrap().flatten() {
+            let p = e.path();
+            if p.is_dir() {
+                stack.push(p);
+            } else {
+                out.insert(p.clone(), fs::read(&p).unwrap());
+            }
+        }
+    }
+    out
+}
+
+/// `sync-wood` (the NIRUSETTINGS hook for the cheeks setting) builds the
+/// installed NIRUX Studio Wood themes again in the new wood, with their
+/// theme and layout, and writes nothing else.
+#[test]
+fn sync_wood_rebuilds_only_studio_wood() {
+    use niruaudio::gui::cheeks::Wood;
+    use nirux_reapertheme::sync::{self, Outcome};
+    let d = tmp("syncwood");
+    let ct = d.join("ColorThemes");
+    fs::create_dir_all(&ct).unwrap();
+    fs::write(
+        d.join("reaper.ini"),
+        "[REAPER]\nlastthemefn5=/x/NIRUX Studio Wood (Noir).ReaperThemeZip\n",
+    )
+    .unwrap();
+    fs::create_dir_all(d.join("Scripts/NIRUX")).unwrap();
+    fs::write(d.join("Scripts/NIRUX/mine.lua"), b"-- mine").unwrap();
+    fs::write(d.join("libSwell-user.colortheme"), b"own").unwrap();
+    fs::write(ct.join("Other.ReaperThemeZip"), b"other").unwrap();
+    let noir = noir();
+    let studio = build_nirux(&Variant::Studio.apply(&noir));
+    install::install_theme(&d, &studio.file_name(), &studio.zip()).unwrap();
+    let wood = build_nirux(&Variant::StudioWood.apply_wood(&noir, Some(Some(Wood::Walnut))));
+    let file = install::install_theme(&d, &wood.file_name(), &wood.zip()).unwrap();
+    assert_eq!(file, ct.join("NIRUX Studio Wood (Noir).ReaperThemeZip"));
+    let info = |p: &std::path::Path| sync::read_info(p).unwrap();
+    assert_eq!(info(&file)["wood"], "walnut");
+    let before = snapshot(&d);
+
+    // Ebony: only the Studio Wood file changes.
+    let done = sync::sync_wood(std::slice::from_ref(&d), Some(Wood::Ebony));
+    assert_eq!(
+        done,
+        vec![Outcome::Rebuilt {
+            path: file.clone(),
+            from: "walnut".into(),
+            to: "ebony".into()
+        }]
+    );
+    let after = snapshot(&d);
+    assert_eq!(
+        before.keys().collect::<Vec<_>>(),
+        after.keys().collect::<Vec<_>>(),
+        "no file added or removed"
+    );
+    for (k, v) in &before {
+        if *k == file {
+            assert_ne!(&after[k], v);
+        } else {
+            assert_eq!(&after[k], v, "{}", k.display());
+        }
+    }
+    let i = info(&file);
+    assert_eq!(i["wood"], "ebony");
+    assert_eq!(i["layout"], "nirux");
+    assert_eq!(i["variant"], "studio-wood");
+    // Exactly what a build in ebony gives.
+    let ebony = build_nirux(&Variant::StudioWood.apply_wood(&noir, Some(Some(Wood::Ebony))));
+    assert_eq!(fs::read(&file).unwrap(), ebony.zip());
+
+    // The same wood again: nothing is written.
+    let mid = snapshot(&d);
+    let done = sync::sync_wood(std::slice::from_ref(&d), Some(Wood::Ebony));
+    assert!(matches!(&done[..], [Outcome::Unchanged { wood, .. }] if wood == "ebony"));
+    assert_eq!(snapshot(&d), mid);
+
+    // Off: Studio Wood looks exactly like Studio.
+    sync::sync_wood(std::slice::from_ref(&d), None);
+    assert_eq!(info(&file)["wood"], "off");
+
+    // A file of that name not made by nirux-reapertheme is left alone.
+    let foreign = ct.join("NIRUX Studio Wood (Nord).ReaperThemeZip");
+    fs::write(&foreign, b"not a zip").unwrap();
+    let done = sync::sync_wood(std::slice::from_ref(&d), Some(Wood::Walnut));
+    assert!(done
+        .iter()
+        .any(|o| matches!(o, Outcome::Skipped { path, .. } if *path == foreign)));
+    assert_eq!(fs::read(&foreign).unwrap(), b"not a zip");
+    assert_eq!(info(&file)["wood"], "walnut");
+
+    // No Studio Wood installed, no REAPER folder: nothing to do.
+    let e = tmp("syncwood-empty");
+    assert!(sync::sync_wood(std::slice::from_ref(&e), Some(Wood::Ebony)).is_empty());
+    assert!(sync::sync_wood(&[], Some(Wood::Ebony)).is_empty());
+    fs::remove_dir_all(&d).unwrap();
+    fs::remove_dir_all(&e).unwrap();
+}
+
+/// A Studio Wood theme built from the local Reapertips layout is built
+/// again from that layout; without the layout it is left as it is.
+#[test]
+fn sync_wood_keeps_the_local_layout() {
+    use niruaudio::gui::cheeks::Wood;
+    use nirux_reapertheme::sync::{self, Outcome};
+    let d = tmp("syncwood-local");
+    let ct = d.join("ColorThemes");
+    fs::create_dir_all(&ct).unwrap();
+    fs::write(d.join("reaper.ini"), "[REAPER]\n").unwrap();
+    let tips = synthetic_theme(&ct);
+    let tips2 = ct.join("Reapertips Theme.ReaperThemeZip");
+    fs::rename(&tips, &tips2).unwrap();
+    let src = local::read(&tips2).unwrap();
+    let p =
+        Variant::StudioWood.apply_wood(&Pal::resolve(&Choice::Current), Some(Some(Wood::Walnut)));
+    let t = build_local(&p, &src).unwrap();
+    let file = install::install_theme(&d, &t.file_name(), &t.zip()).unwrap();
+    assert_eq!(file, ct.join("NIRUX Studio Wood.ReaperThemeZip"));
+    let done = sync::sync_wood(std::slice::from_ref(&d), Some(Wood::Ebony));
+    assert!(matches!(&done[..], [Outcome::Rebuilt { .. }]), "{done:?}");
+    let i = sync::read_info(&file).unwrap();
+    assert_eq!(i["layout"], "reapertips");
+    assert_eq!(i["wood"], "ebony");
+    // The layout is gone: the theme stays as it is.
+    fs::remove_file(&tips2).unwrap();
+    let before = fs::read(&file).unwrap();
+    let done = sync::sync_wood(std::slice::from_ref(&d), Some(Wood::Walnut));
+    assert!(matches!(&done[..], [Outcome::Skipped { .. }]), "{done:?}");
+    assert_eq!(fs::read(&file).unwrap(), before);
+    fs::remove_dir_all(&d).unwrap();
+}
+
+/// The command NIRUSETTINGS runs: quiet, exit 0 with nothing to do, and
+/// only the Studio Wood file written.
+#[test]
+fn sync_wood_command() {
+    use niruaudio::gui::cheeks::Wood;
+    let bin = env!("CARGO_BIN_EXE_nirux-reapertheme");
+    let d = tmp("syncwood-cli");
+    // Another theme in use: never a notification from a test.
+    fs::write(
+        d.join("reaper.ini"),
+        "[REAPER]\nlastthemefn5=/x/Other.ReaperThemeZip\n",
+    )
+    .unwrap();
+    let run = |args: &[&str]| {
+        std::process::Command::new(bin)
+            .arg("sync-wood")
+            .arg("--resource")
+            .arg(&d)
+            .args(args)
+            .output()
+            .unwrap()
+    };
+    let o = run(&["--wood", "ebony"]);
+    assert!(o.status.success());
+    assert!(String::from_utf8_lossy(&o.stdout).contains("nothing to do"));
+    let t = build_nirux(&Variant::StudioWood.apply_wood(&noir(), Some(Some(Wood::Walnut))));
+    let file = install::install_theme(&d, &t.file_name(), &t.zip()).unwrap();
+    let o = run(&["--wood", "ebony", "--quiet"]);
+    assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));
+    assert!(o.stdout.is_empty());
+    assert_eq!(
+        nirux_reapertheme::sync::read_info(&file).unwrap()["wood"],
+        "ebony"
+    );
+    let o = run(&["--wood", "ebony"]);
+    assert!(String::from_utf8_lossy(&o.stdout).contains("is already ebony"));
+    assert!(!run(&["--wood", "oak"]).status.success());
     fs::remove_dir_all(&d).unwrap();
 }

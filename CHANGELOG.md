@@ -1,5 +1,32 @@
 # Changelog
 
+## 0.5.0 (2026-12-18)
+
+- NIRUX Studio Wood follows the cheeks setting by itself: the new command
+  `nirux-reapertheme sync-wood` builds every installed NIRUX Studio Wood
+  theme again whose wood is not the NIRUX AUDIO plugins' `cheeks` setting
+  (or `--wood`), with the NIRUX theme and the layout (NIRUX or your
+  Reapertips) it was built with. NIRUSETTINGS 0.17 runs it when you change
+  the setting. It writes only those theme files (atomically, and nothing
+  when the wood is already right) and never touches REAPER, its other
+  themes, scripts, effects, menu colours or `reaper.ini`. When REAPER is
+  running, a notification says that REAPER shows the new wood the next
+  time the theme is loaded or after a restart. Exit status 0 when there is
+  nothing to do (no REAPER, no NIRUX Studio Wood), so the hook is quiet on
+  computers without REAPER.
+- NIRUX Studio Wood in a local Reapertips layout: the wood no longer
+  covers the layout's own elements. The master strip had a cheek on both
+  sides, and the left one lay under the master meter's scale, the volume
+  value and the menu button, which that layout places at the strip's left
+  edge. Now the master strip has one narrow cheek (5 px at 100 %, scaled at
+  150 and 200 %) on its right side only, in the margin the layout leaves
+  free. The layout shows no name field in the mixer, so the rail never
+  showed: it now runs at the top of the track number field, right under
+  the name, in the part the layout keeps fixed, and a selected strip's
+  number chip sits below it. The layout's own name field picture is no
+  longer changed. The NIRUX layout and the other versions are unchanged
+  (built byte for byte the same as 0.4.0).
+
 ## 0.4.0 (2026-12-17)
 
 - NIRUX Studio Wood, a fourth version of the theme: NIRUX Studio (flat,
